@@ -71,15 +71,15 @@ let S = fresh(), mode = 'menu', paused = false, save = null; // runs are never s
 try { save = JSON.parse(localStorage.getItem('rustbird63')); } catch (e) {}
 /* ---------- classes and savings ---------- */
 const JOBS = {
-  mech: { n: 'Mechanic', ic: ITEMS.parts.ic, d: 'Repairs and fuel cans do 50% more, and you can fix the plane in mid-air. The engine starts in fewer pulls. Starts with engine parts.' },
-  gun: { n: 'Gunner', ic: gunIc, d: 'Hits 25% harder and shoots faster. Grandpa hits harder too when you fly. Starts with 30 extra rounds.' },
+  mech: { n: 'Mechanic', ic: ITEMS.parts.ic, d: 'Repairs and fuel cans do 65% more, and you can fix the plane in mid-air. The engine starts in fewer pulls. Starts with engine parts and a patch.' },
+  gun: { n: 'Gunner', ic: gunIc, d: 'Hits 35% harder and shoots faster. Grandpa hits harder too when you fly. Starts with 40 extra rounds.' },
   med: { n: 'Medic', ic: ITEMS.med.ic, d: 'Heals slowly all the time. Bandages heal more and reach nearby friends. Gets downed friends up at once. Starts with 2 bandages.' }
 };
 let job = 'mech', bank = 0;
 try { const j = localStorage.getItem('rustbird-job'), b = localStorage.getItem('rustbird-bank'); if (JOBS[j]) job = j; bank = Math.max(0, Math.round(b === null ? (save && save.money) || 0 : +b || 0)); } catch (e) {}
 const is = j => S.job === j, purse = () => Math.max(20, bank);
 function setJob(j) { job = j; try { localStorage.setItem('rustbird-job', j); } catch (e) {} drawJobs(); }
-function kit() { if (is('mech')) S.bag.push('parts'); if (is('gun')) S.ammo += 30; if (is('med')) S.bag.push('med', 'med'); }
+function kit() { if (is('mech')) S.bag.push('parts', 'patch'); if (is('gun')) S.ammo += 40; if (is('med')) S.bag.push('med', 'med'); }
 // what you take into the next run: your purse, or as a guest your own savings plus what the crew earned while you were aboard
 function bankNow() {
   if (mode === 'menu') return; bank = guest() ? net.bank0 + (net.base === undefined ? 0 : Math.max(0, S.money - net.base)) : S.money;
@@ -640,7 +640,7 @@ function give(t, amt = 1) {
   if (S.bag.length >= S.slots) { alertMsg('Bag is full. Use, sell or drop (G) something', true); return false; }
   S.bag.push(t); beep(420, 840, .12); drawBag(); return true;
 }
-const mend = (t, j = S.job) => { const k = j === 'mech' ? 1.5 : 1; if (t === 'fuel') S.fuel = Math.min(cap(), S.fuel + 35 * k); if (t === 'parts') S.eng = Math.min(100, S.eng + 30 * k); if (t === 'patch') S.hull = Math.min(100, S.hull + 35 * k); };
+const mend = (t, j = S.job) => { const k = j === 'mech' ? 1.65 : 1; if (t === 'fuel') S.fuel = Math.min(cap(), S.fuel + 35 * k); if (t === 'parts') S.eng = Math.min(100, S.eng + 30 * k); if (t === 'patch') S.hull = Math.min(100, S.hull + 35 * k); };
 const aid = (peer, h) => guest() ? ask('aid', peer, h) : cast('aid', peer, h); // heal a friend, or get them up
 function aided(h) { if (mode === 'down') { S.hp = 60; ME.vy = 0; setMode('foot'); alertMsg('The medic got you up'); } else if (playing() && h) { S.hp = Math.min(100, S.hp + h); alertMsg('The medic patched you up'); } }
 const fix = t => guest() ? ask('fix', t) : mend(t);
@@ -898,7 +898,7 @@ function air(dt) {
   jetT -= dt; if (jetT < 0 && leg > .85 && Math.abs(P.z + Math.round(leg) * LEG) > 700 && jets.length < (leg > 3 ? 2 : 1)) { jetT = R(32, 44) - leg * 2; const m = jetMesh(), s = R() > .5 ? 1 : -1; m.position.set(P.x + s * 260, P.y + 60, P.z - 520); jets.push({ id: jid++, m, d: V(0, 0, 1), hp: 70, t: 0, cd: 1, off: 0, side: s }); tell('Enemy fighter!', true); once('jet', 'Fighter! Hold F and I\'ll give him both barrels!'); }
   P.cd -= dt;
   if (K.KeyF || K.Fire) { let b = null, bd = S.up.belt ? 270 : 190; for (const j of jets) { const d = j.m.position.distanceTo(me); if (d < bd) { bd = d; b = j; } }
-    if (P.cd < 0 && b) { if (S.ammo < 1) { P.cd = 1; alertMsg('No ammo left', true, 1); } else { P.cd = S.up.belt ? .13 : .6; if (!S.up.belt || R() < .4) S.ammo--; bang(.8); const from = me.clone().add(V(0, 1.8, 0)), hit = R() < .85 - bd / 600, to = b.m.position.clone(); if (!hit) to.add(V(R(-9, 9), R(-9, 9), R(-9, 9))); tracer(from, to, 0xffd97a, .16); cast('gun', r1(to.x), r1(to.y), r1(to.z)); if (hit) { b.hp -= (S.up.belt ? 11 : 26) * (is('gun') ? 1.25 : 1); puff(to.x, to.y, to.z, 0, 0, 0, 1, 4, .4, 0xffc04d); } } } else if (P.cd < 0 && !b) { P.cd = .8; if (jets.length) alertMsg('Too far. Let him come closer', false, 1); } }
+    if (P.cd < 0 && b) { if (S.ammo < 1) { P.cd = 1; alertMsg('No ammo left', true, 1); } else { P.cd = S.up.belt ? .13 : .6; if (!S.up.belt || R() < .4) S.ammo--; bang(.8); const from = me.clone().add(V(0, 1.8, 0)), hit = R() < .85 - bd / 600, to = b.m.position.clone(); if (!hit) to.add(V(R(-9, 9), R(-9, 9), R(-9, 9))); tracer(from, to, 0xffd97a, .16); cast('gun', r1(to.x), r1(to.y), r1(to.z)); if (hit) { b.hp -= (S.up.belt ? 11 : 26) * (is('gun') ? 1.35 : 1); puff(to.x, to.y, to.z, 0, 0, 0, 1, 4, .4, 0xffc04d); } } } else if (P.cd < 0 && !b) { P.cd = .8; if (jets.length) alertMsg('Too far. Let him come closer', false, 1); } }
 }
 function airTick(dt) {
   const me = V(P.x, P.y, P.z), fly = mode === 'fly' || mode === 'ride';
@@ -941,7 +941,7 @@ function shoot(dt, f, eye, dir, s, c) {
   if (touch && K.Fire && !gun.melee) { let best = .985, to = null; const see = (q, wall) => { const d = q.clone().sub(eye), l = d.length(); d.divideScalar(l); const c = d.dot(dir); if (c > best && l < 420 && (!wall || ray(eye, d, l, f) >= l - .6)) { best = c; to = d; } };
     for (const e of f.foes) if (!e.dead) see(V(e.x, ground(e.x, e.z) + 1.3 * (e.big ? 1.35 : 1), e.z), 1); for (const j of jets) see(j.m.position, 0); if (to) dir = to; }
   if ((K.Fire || K.KeyF) && ME.cd < 0) {
-    const dry = !gun.melee && S.ammo < 1; ME.cd = gun.cd * (is('gun') ? .8 : 1); ME.kick = 1;
+    const dry = !gun.melee && S.ammo < 1; ME.cd = gun.cd * (is('gun') ? .75 : 1); ME.kick = 1;
     if (dry) { beep(200, 150, .05); alertMsg('No ammo. Press Q for the wrench', true, 1.4); }
     else {
       if (gun.melee) hiss(900, .12, .3, 300); else { S.ammo--; ME.shots = (ME.shots || 0) + 1; bang(gun.n2 ? .7 : 1); f.foes.forEach(e => { if (Math.hypot(e.x - ME.x, e.z - ME.z) < 60) e.st = 'fight'; }); }
@@ -950,8 +950,8 @@ function shoot(dt, f, eye, dir, s, c) {
         for (const e of f.foes) if (!e.dead) for (const [h, r] of [[1.95, .42], [1.2, .68], [.5, .5]]) { const k = e.big ? 1.35 : 1, q = V(e.x, ground(e.x, e.z) + h * k, e.z).sub(eye), t = q.dot(d); if (t > 0 && t < lim && q.addScaledVector(d, -t).length() < r * k * (gun.melee ? 1.7 : 1)) { lim = t; who = e; head = h > 1.9; } }
         let jet = null; if (!gun.melee) for (const j of jets) { const q = j.m.position.clone().sub(eye), t = q.dot(d); if (t > 0 && t < 420 && (lim >= max || t < lim) && q.addScaledVector(d, -t).length() < 6.5) { lim = t; jet = j; who = null; } }
         if (!gun.melee) tracer(eye.clone().add(V(c * .3, -.22, -s * .3)).addScaledVector(dir, 1), eye.clone().addScaledVector(d, lim), 0xffe6a0, .03);
-        if (jet) { const q = jet.m.position, dm = gun.dmg * .6 * (is('gun') ? 1.25 : 1); $('cross').className = 'hit'; ME.hit = .12; beep(800, 500, .06, .15); puff(q.x, q.y, q.z, 0, 0, 0, 1, 4, .4, 0xffc04d); if (guest()) ask('jh', jet.id, r1(dm)); else jet.hp -= dm; }
-        else if (who) { const dm = gun.dmg * (head ? 2 : 1) * (is('gun') ? 1.25 : 1); if (guest()) ask('sh', who.id, dm); else who.hp -= dm; who.st = 'fight'; $('cross').className = 'hit'; ME.hit = .12; beep(head ? 1200 : 800, 500, .06, .15); if (who.hp <= 0 && !guest()) kill(f, who); }
+        if (jet) { const q = jet.m.position, dm = gun.dmg * .6 * (is('gun') ? 1.35 : 1); $('cross').className = 'hit'; ME.hit = .12; beep(800, 500, .06, .15); puff(q.x, q.y, q.z, 0, 0, 0, 1, 4, .4, 0xffc04d); if (guest()) ask('jh', jet.id, r1(dm)); else jet.hp -= dm; }
+        else if (who) { const dm = gun.dmg * (head ? 2 : 1) * (is('gun') ? 1.35 : 1); if (guest()) ask('sh', who.id, dm); else who.hp -= dm; who.st = 'fight'; $('cross').className = 'hit'; ME.hit = .12; beep(head ? 1200 : 800, 500, .06, .15); if (who.hp <= 0 && !guest()) kill(f, who); }
         else if (lim < max) { const q = eye.clone().addScaledVector(d, lim - .1); puff(q.x, q.y, q.z, R(-1, 1), 1, R(-1, 1), .15, .6, .3, 0xd9c48e); }
       }
     }
