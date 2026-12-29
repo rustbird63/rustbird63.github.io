@@ -106,12 +106,18 @@ body.playing #site,body.playing .band,body.playing footer{display:none}
 input{font:600 17px Barlow,Arial,sans-serif;color:var(--ink);background:#fff;border:2px solid var(--ink);border-radius:6px;min-height:46px;padding:8px 12px;width:100%}
 .dlg .alt{background:#ecd3a4}.dlg :focus-visible{outline-color:#1d1512}
 #mates{position:absolute;top:150px;left:16px;width:130px;display:grid;gap:6px;font-size:15px;line-height:1.2}#mates .bar{height:7px}#mates .bar i{background:#e8503a}
+.jobs{display:grid;gap:8px}
+.jobs button{display:grid;grid-template-columns:40px 1fr;gap:12px;align-items:center;text-align:left;background:#f1dcb4;box-shadow:none;padding:10px 14px;line-height:1.25;border:3px solid #0000}
+.jobs button:hover{background:var(--paint)}.jobs svg{width:38px}.jobs small{display:block;font-size:15px;font-weight:500}
+#crewjobl{margin-bottom:-10px}#crewjobs{grid-template-columns:repeat(3,minmax(0,1fr))}#crewjobs button{grid-template-columns:1fr;justify-items:center;text-align:center;gap:4px;padding:8px 4px}#crewjobs small{display:none}#crewjobs [aria-pressed=true]{background:var(--paint);border-color:var(--ink)}
+#mates small{display:block;font-size:13px;opacity:.85}
 #wares{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:8px}
 #wares button{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:center;text-align:left;background:#f1dcb4;box-shadow:none;padding:7px 12px;font-weight:600;line-height:1.2}
 #wares button:hover:enabled{background:var(--paint)}
 #wares svg{width:32px}#wares small{display:block;font-size:14px;font-weight:500}
 @media(max-width:620px){.conds{display:none}#panel{gap:4px;padding:8px 8px 4px}#bag button{width:44px;height:44px}#body{bottom:76px}#gun{bottom:70px}#gun b{font-size:26px}#talk{bottom:285px}.inplane #talk{bottom:285px}#goal{font-size:15px;max-width:200px}#stick{bottom:132px}}
 @media(max-width:620px){#track{left:20px;right:124px;width:auto;transform:none}#where{white-space:normal;text-align:left;font-size:14px;line-height:1.25;right:-10px}#cash{top:78px}#goal{top:110px}.inplane #bag{top:150px;transform:none;display:grid;grid-template-columns:44px 44px}#alert{top:39%}#talk,.inplane #talk{top:66px;bottom:auto;left:auto;right:10px;transform:none;width:auto;max-width:235px;font-size:15px;padding:6px 10px 6px 6px}#talk svg{width:34px}.inplane #gun{top:160px;bottom:auto}.inplane #gname{display:none}.inplane #body{bottom:112px}#mates{top:200px;left:auto;right:12px;width:90px}}
+@media(max-width:620px){#hud:not(.inplane) #goal{top:142px}}
 @media(max-height:480px){#btns{grid-template-columns:repeat(3,62px);bottom:92px}#btns button{height:52px}#stick{bottom:92px}.inplane #bag{display:grid;grid-template-columns:44px 44px;top:100px;transform:none}#bag button{width:44px;height:44px}#panel svg{width:66px}#talk,.inplane #talk{top:66px;bottom:auto}#goal{max-width:180px}#gun b{font-size:24px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -120,7 +126,7 @@ input{font:600 17px Barlow,Arial,sans-serif;color:var(--ink);background:#fff;bor
 <section id="hero">
   <div id="stage"></div>
   <div id="site">
-    <nav><a href="#route">The route</a><a href="#plane">The plane</a><a href="#crewinfo">Co-op</a><a href="#controls">Controls</a></nav>
+    <nav><a href="#route">The route</a><a href="#plane">The plane</a><a href="#classes">Classes</a><a href="#crewinfo">Co-op</a><a href="#controls">Controls</a></nav>
     <div class="pitch">
       <h1>Rustbird '63</h1>
       <p>Your country is at war. The safe city is 156 km away. All you have is Grandpa's 1963 plane, and it can barely run.</p>
@@ -139,7 +145,7 @@ input{font:600 17px Barlow,Arial,sans-serif;color:var(--ink);background:#fff;bor
     <div id="alert" role="status"></div><div id="prompt"></div>
     <div id="talk" hidden><svg viewBox="0 0 44 44"><rect width="44" height="44" rx="5" fill="#f0683a"/><rect x="9" y="13" width="26" height="24" fill="#e8b48c"/><rect x="7" y="7" width="30" height="8" fill="#4b5d43"/><rect x="7" y="14" width="34" height="3" fill="#38472f"/><rect x="13" y="20" width="7" height="6" fill="#fff" stroke="#1d1512"/><rect x="24" y="20" width="7" height="6" fill="#fff" stroke="#1d1512"/><rect x="12" y="29" width="20" height="5" fill="#fff"/></svg><span id="line"></span></div>
     <div id="bag"></div>
-    <div id="body">Health<div class="bar"><i id="hpb"></i></div></div>
+    <div id="body"><span id="hpn">Health</span><div class="bar"><i id="hpb"></i></div></div>
     <div id="gun"><b id="ammo"></b><span id="gname"></span></div>
     <div id="panel"></div>
     <div id="touch" hidden><div id="stick"><i></i></div><div id="btns"></div></div>
@@ -148,10 +154,12 @@ input{font:600 17px Barlow,Arial,sans-serif;color:var(--ink);background:#fff;bor
   <div id="crew" class="dlg" hidden><div><h2>Play with friends</h2>
     <p>Up to four of you share Grandpa's plane. Whoever starts the crew flies. Everyone else rides the wings and shoots.</p>
     <label for="nick">Your name</label><input id="nick" maxlength="14" autocomplete="off" placeholder="Pilot">
+    <b id="crewjobl">Your class</b><div id="crewjobs" class="jobs" role="group" aria-labelledby="crewjobl"></div>
     <div id="codebox" class="row" hidden><input id="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Crew code" aria-label="Crew code"><button id="joincode">Join</button></div>
     <p id="crewnote" role="status"></p><div id="crews"></div>
     <div class="row"><button id="newcrew">Start a crew</button><button id="oldcrew" hidden></button><button id="crewx" class="alt">Back</button><claude-share></claude-share></div></div></div>
   <div id="over" class="dlg" hidden><div><h2 id="ot"></h2><p id="op"></p><div class="row" id="ob"></div></div></div>
+  <div id="job" class="dlg" hidden><div><h2>Pick your class</h2><p id="savings"></p><div id="jobs" class="jobs"></div><div class="row"><button id="jobx" class="alt">Back</button></div></div></div>
 </section>
 
 <section id="route" class="band"><div class="in">
@@ -166,6 +174,15 @@ input{font:600 17px Barlow,Arial,sans-serif;color:var(--ink);background:#fff;bor
     <div><h3>It runs hot</h3><p>Full throttle cooks the engine. Ease off once you're up, or it will wear itself out.</p></div>
     <div><h3>It drinks fuel</h3><p>One tank barely covers one flight. Find cans at every stop and carry a spare. Grandpa can pour one in mid-air.</p></div>
     <div><h3>It has no guns</h3><p>It does have Grandpa in the back seat with a shotgun. Hold F and he deals with enemy fighters.</p></div>
+  </div>
+</div></section>
+<section id="classes" class="band" style="background:#4b5d43"><div class="in">
+  <h2>Pick your class</h2>
+  <div class="quirks">
+    <div><h3>Mechanic</h3><p>Gets 50% more from every fuel can and repair, fixes the plane in mid-air, and starts the engine in fewer pulls.</p></div>
+    <div><h3>Gunner</h3><p>Hits 25% harder, shoots faster and starts with extra ammo. When a gunner flies, Grandpa hits harder too.</p></div>
+    <div><h3>Medic</h3><p>Heals slowly all the time, gets more from bandages, and helps downed friends back up right away.</p></div>
+    <div><h3>Money stays with you</h3><p>What's in your purse when a run ends comes along to the next one. In a crew, friends keep what you earned together.</p></div>
   </div>
 </div></section>
 <section id="crewinfo" class="band" style="background:#3f6f8c"><div class="in">

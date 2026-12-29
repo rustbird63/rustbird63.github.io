@@ -58,6 +58,30 @@ const gunIc = svg('<path d="M1 12h27v4H15l-2 5H9l1-5H7l-3 7H0z" fill="#5b3a26"/>
 const fresh = () => ({ at: 0, money: 20, hp: 100, ammo: 24, guns: ['wrench', 'pistol'], gun: 1, bag: [], slots: 6, up: {}, fuel: 30, eng: 55, hull: 75, time: .36, front: 1500, kills: 0, secs: 0 });
 let S = fresh(), mode = 'menu', paused = false, save = null;
 try { save = JSON.parse(localStorage.getItem('rustbird63')); } catch (e) {}
+/* ---------- classes and savings ---------- */
+const JOBS = {
+  mech: { n: 'Mechanic', ic: ITEMS.parts.ic, d: 'Repairs and fuel cans do 50% more, and you can fix the plane in mid-air. The engine starts in fewer pulls. Starts with engine parts.' },
+  gun: { n: 'Gunner', ic: gunIc, d: 'Hits 25% harder and shoots faster. Grandpa hits harder too when you fly. Starts with 30 extra rounds.' },
+  med: { n: 'Medic', ic: ITEMS.med.ic, d: 'Heals slowly all the time. Bandages heal more and reach nearby friends. Gets downed friends up at once. Starts with 2 bandages.' }
+};
+let job = 'mech', bank = 0;
+try { const j = localStorage.getItem('rustbird-job'), b = localStorage.getItem('rustbird-bank'); if (JOBS[j]) job = j; bank = Math.max(0, Math.round(b === null ? (save && save.money) || 0 : +b || 0)); } catch (e) {}
+const is = j => S.job === j, purse = () => Math.max(20, bank);
+function setJob(j) { job = j; try { localStorage.setItem('rustbird-job', j); } catch (e) {} drawJobs(); }
+function kit() { if (is('mech')) S.bag.push('parts'); if (is('gun')) S.ammo += 30; if (is('med')) S.bag.push('med', 'med'); }
+// what you take into the next run: your purse, or as a guest your own savings plus what the crew earned while you were aboard
+function bankNow() {
+  if (mode === 'menu') return; bank = guest() ? net.bank0 + (net.base === undefined ? 0 : Math.max(0, S.money - net.base)) : S.money;
+  try { localStorage.setItem('rustbird-bank', bank); } catch (e) {}
+}
+addEventListener('pagehide', bankNow);
+const jobCards = () => Object.entries(JOBS).map(([k, j]) => `<button data-job="${k}" aria-pressed="${k === job}">${j.ic}<span>${j.n}<small>${j.d}</small></span></button>`).join('');
+function drawJobs() { $('jobs').innerHTML = $('crewjobs').innerHTML = jobCards(); }
+let jobThen = null;
+function pickJob(fn) { jobThen = fn; drawJobs(); $('savings').textContent = `You start with $${purse()}${bank > 20 ? ' from your last run' : ''}. Whatever you have at the end of a run comes with you to the next one.`; $('job').hidden = false; $('jobs').querySelector(`[data-job=${job}]`).focus(); }
+$('jobs').onclick = e => { const b = e.target.closest('button'); if (!b) return; setJob(b.dataset.job); $('job').hidden = true; const f = jobThen; jobThen = null; if (f) f(); };
+$('crewjobs').onclick = e => { const b = e.target.closest('button'); if (b) { setJob(b.dataset.job); $('crewjobs').querySelector(`[data-job=${job}]`).focus(); } };
+$('jobx').onclick = () => { $('job').hidden = true; };
 const P = { x: 0, y: 2, z: 0, yaw: 0, pitch: 0, roll: 0, v: 0, thr: 0, on: false, heat: 20, ground: true, taps: 0, air: 0, cd: 0, bump: 0, spin: 0 };
 const ME = { x: 8, y: 0, z: 0, yaw: 0, pitch: 0, vy: 0, cd: 0, bob: 0, inv: 0 };
 let jets = [], shots = [], flak = [], raidT = 20, jetT = 30, flakT = 2, quitDone = false, alertT = 0, talkT = 0, hurt = 0, shake = 0, near = null, tips = {};
@@ -403,16 +427,21 @@ function give(t, amt = 1) {
   if (S.bag.length >= S.slots) { alertMsg('Bag is full. Use, sell or drop (G) something', true); return false; }
   S.bag.push(t); beep(420, 840, .12); drawBag(); return true;
 }
-const mend = t => { if (t === 'fuel') S.fuel = Math.min(cap(), S.fuel + 35); if (t === 'parts') S.eng = Math.min(100, S.eng + 30); if (t === 'patch') S.hull = Math.min(100, S.hull + 35); };
+const mend = (t, j = S.job) => { const k = j === 'mech' ? 1.5 : 1; if (t === 'fuel') S.fuel = Math.min(cap(), S.fuel + 35 * k); if (t === 'parts') S.eng = Math.min(100, S.eng + 30 * k); if (t === 'patch') S.hull = Math.min(100, S.hull + 35 * k); };
+const aid = (peer, h) => guest() ? ask('aid', peer, h) : cast('aid', peer, h); // heal a friend, or get them up
+function aided(h) { if (mode === 'down') { S.hp = 60; ME.vy = 0; setMode('foot'); alertMsg('The medic got you up'); } else if (playing() && h) { S.hp = Math.min(100, S.hp + h); alertMsg('The medic patched you up'); } }
 const fix = t => guest() ? ask('fix', t) : mend(t);
 function use(i) {
   const t = S.bag[i]; if (!t || paused || mode === 'down') return; const by = mode === 'fly' || mode === 'ride' || Math.hypot(ME.x - P.x, ME.z - P.z) < 9;
   if (ITEMS[t].v) return alertMsg(`${ITEMS[t].n}: worth $${ITEMS[t].v} at a trading post`);
-  if (t === 'med') { if (S.hp >= 100) return alertMsg('You are not hurt'); S.hp = Math.min(100, S.hp + 45); }
+  if (t === 'med') {
+    const near = is('med') ? others().filter(p => { const a = avatars[p.peer], m = p.presence.me; return a && /foot|ride|down/.test(m.m) && num(m.h) < 100 && Math.hypot(a.x - ME.x, a.z - ME.z) < 9; }) : [];
+    if (S.hp >= 100 && !near.length) return alertMsg('You are not hurt'); S.hp = Math.min(100, S.hp + (is('med') ? 80 : 45)); near.forEach(p => aid(p.peer, 80)); if (near.length) alertMsg(`Patched up ${near.map(p => avatars[p.peer].n).join(' and ')}`);
+  }
   else if (!by) return alertMsg('Stand next to the plane to use this');
   else if (t === 'fuel') { if (S.fuel > cap() - 8) return alertMsg('The tank is full'); fix(t); alertMsg('Fuel added'); if (mode === 'fly' && !P.ground) once('pour', "Pourin' fuel at two hundred feet. Your grandma would have a fit!"); }
   else {
-    if (!P.ground) return alertMsg('Land before you repair the plane');
+    if (!P.ground && !is('mech')) return alertMsg('Land before you repair the plane');
     if (t === 'parts') { if (S.eng >= 100) return alertMsg('The engine is as good as it gets'); fix(t); alertMsg('Engine repaired'); once('fix', "She hasn't purred like that since 1971."); }
     if (t === 'patch') { if (S.hull >= 100) return alertMsg('The airframe is fine'); fix(t); alertMsg('Holes patched'); }
   }
@@ -506,9 +535,10 @@ function hitMe(d, why) { if (mode !== 'foot') return; S.hp -= d; hurt = Math.min
 const unlockSoon = () => { $('prompt').textContent = ''; near = null; };
 
 /* ---------- flow ---------- */
-function snap() { save = JSON.parse(JSON.stringify(S)); try { localStorage.setItem('rustbird63', JSON.stringify(save)); } catch (e) {} }
+function snap() { bankNow(); save = JSON.parse(JSON.stringify(S)); try { localStorage.setItem('rustbird63', JSON.stringify(save)); } catch (e) {} }
 function begin(from) {
-  audio(); S = from ? { ...fresh(), ...JSON.parse(JSON.stringify(from)) } : fresh();
+  audio(); S = from ? { ...fresh(), ...JSON.parse(JSON.stringify(from)) } : { ...fresh(), money: purse() };
+  S.job = !net && from && JOBS[from.job] ? from.job : job; if (!from) kit();
   worldSeed = Math.floor(Math.random() * 1e9); if (net) { net.run++; net.dead = ''; }
   const f = FIELDS[S.at]; FIELDS.forEach(q => q.i < LAST && q.i >= S.at && build(q));
   S.hp = Math.max(S.hp, 60); S.hull = Math.max(S.hull, 30); S.front = Math.max(S.front, f.z + 1300);
@@ -519,7 +549,7 @@ function begin(from) {
   openGame(); setMode('foot'); drawBag(); drawGun(); fit(); lock(); $('alert').textContent = '';
   say(S.at ? "Back on our feet. Let's get her fueled up." : "There's the front line, kid. Grab those fuel cans. This old bird's our only way out.", 8);
 }
-function openGame() { document.body.classList.add('playing'); scrollTo(0, 0); $('hud').hidden = false; $('over').hidden = $('shop').hidden = $('crew').hidden = true; idle(); paused = false; }
+function openGame() { document.body.classList.add('playing'); scrollTo(0, 0); $('hud').hidden = false; $('over').hidden = $('shop').hidden = $('crew').hidden = $('job').hidden = true; idle(); paused = false; }
 function clearAir() { for (const l of [jets, shots, flak]) l.forEach(o => scene.remove(o.m)); jets = []; shots = []; flak = []; }
 function setMode(m) { mode = m; const up = m === 'fly' || m === 'ride'; hands.visible = looking(); $('hud').classList.toggle('inplane', up); $('panel').hidden = !up; $('cross').hidden = !looking(); $('body').hidden = m === 'fly'; K.Fire = false; }
 let manned = true;
@@ -531,15 +561,15 @@ function dialog(t, p, bs) { $('ot').textContent = t; $('op').textContent = p; $(
 function resume() { $('over').hidden = true; paused = false; lock(); }
 function pause() { if (net && net.role === 'host' && direct()) return invite(); dialog(net ? 'Taking a break' : 'Paused', net ? 'Your crew is still playing, so be quick.' : 'The front line is waiting too.', [['Keep going', resume], [net ? 'Leave the crew' : 'Quit to the title', menu, 1]]); }
 function die(why) {
-  if (mode === 'dead') return; const fly = mode === 'fly'; mode = 'dead'; if (net) net.dead = why; if (fly) { boom(P.x, P.y, P.z, 1.6); blast(); plane.visible = false; }
-  setTimeout(() => { if (mode === 'dead') dialog('You didn\'t make it', `${why} You got ${Math.round(clamp(-(fly ? P.z : ME.z), 0, END) / 100)} km out of ${END / 100}.`, [[`Try again from ${FIELDS[save ? save.at : 0].name}`, () => { plane.visible = true; begin(save); }], ['Start over', () => { plane.visible = true; save = null; begin(); snap(); }, 1], ['Title screen', menu, 1]]); }, fly ? 1300 : 500);
+  if (mode === 'dead') return; const fly = mode === 'fly'; mode = 'dead'; bankNow(); if (net) net.dead = why; if (fly) { boom(P.x, P.y, P.z, 1.6); blast(); plane.visible = false; }
+  setTimeout(() => { if (mode === 'dead') dialog('You didn\'t make it', `${why} You got ${Math.round(clamp(-(fly ? P.z : ME.z), 0, END) / 100)} km out of ${END / 100}.`, [[`Try again from ${FIELDS[save ? save.at : 0].name}`, () => { plane.visible = true; begin(save); }], [bank > 20 ? `Start over with $${bank}` : 'Start over', () => pickJob(() => { plane.visible = true; save = null; begin(); snap(); }), 1], ['Title screen', menu, 1]]); }, fly ? 1300 : 500);
 }
 function win() {
-  mode = 'won'; try { localStorage.removeItem('rustbird63'); } catch (e) {} save = null; [392, 494, 587, 784].forEach((f, i) => setTimeout(() => beep(f, f, .35, .2, 'triangle'), i * 170));
+  mode = 'won'; bankNow(); try { localStorage.removeItem('rustbird63'); } catch (e) {} save = null; [392, 494, 587, 784].forEach((f, i) => setTimeout(() => beep(f, f, .35, .2, 'triangle'), i * 170));
   say("Sixty years old and she still got us here. Told you!", 9);
-  setTimeout(() => dialog('You reached Haven City', `Grandpa's 1963 plane made it all ${END / 100} km in ${Math.floor(S.secs / 60)} min ${Math.round(S.secs % 60)} s, with ${Math.round(S.fuel)}% fuel, ${Math.round(S.hull)}% of an airframe and $${S.money}. You beat ${S.kills} enemies on the way.`, [['Fly it again', () => { begin(); snap(); }], ['Title screen', menu, 1]]), 3200);
+  setTimeout(() => dialog('You reached Haven City', `Grandpa's 1963 plane made it all ${END / 100} km in ${Math.floor(S.secs / 60)} min ${Math.round(S.secs % 60)} s, with ${Math.round(S.fuel)}% fuel, ${Math.round(S.hull)}% of an airframe and $${S.money}. You beat ${S.kills} enemies on the way. The money is yours for the next run.`, [['Fly it again', () => pickJob(() => { begin(); snap(); })], ['Title screen', menu, 1]]), 3200);
 }
-function menu() { leaveCrew(); mode = 'menu'; paused = false; plane.visible = true; document.body.classList.remove('playing'); $('hud').hidden = $('over').hidden = true; $('shop').hidden = true; hands.visible = false; unlock(); clearAir(); $('cont').hidden = !(save && save.at); if (save && save.at) $('cont').textContent = `Continue from ${FIELDS[save.at].name}`; if (engG) engG.gain.value = 0; fit(); }
+function menu() { bankNow(); leaveCrew(); $('job').hidden = true; mode = 'menu'; paused = false; plane.visible = true; document.body.classList.remove('playing'); $('hud').hidden = $('over').hidden = true; $('shop').hidden = true; hands.visible = false; unlock(); clearAir(); $('cont').hidden = !(save && save.at); if (save && save.at) $('cont').textContent = `Continue from ${FIELDS[save.at].name}`; if (engG) engG.gain.value = 0; fit(); }
 
 const gotTip = t => { if (t === 'fuel') once('can', 'Good. Stand by the plane and press its number to pour it in.'); if (ITEMS[t].v) once('val', 'Hang on to that. A trader will pay for it.'); };
 function take(o) {
@@ -555,13 +585,14 @@ function interact() {
   }
   if (mode !== 'foot' || !near) return;
   if (near.k === 'loot') take(near.o);
+  if (near.k === 'mate') { aid(near.peer, 0); beep(300, 600, .18, .2, 'triangle'); }
   if (near.k === 'shop') { paused = true; idle(); unlock(); drawShop(); $('shop').hidden = false; $('leave').focus(); }
   if (near.k === 'plane' && guest()) return ride();
   if (near.k === 'plane') { setMode('fly'); unlock(); P.on = false; P.taps = 2; say(S.fuel < 25 ? "Tank's awful low. You sure, kid?" : 'Tap R to crank her, then hold Space for throttle.', 6); }
 }
-function crank() {
+function crank(n = is('mech') ? 2 : 1) {
   if (P.on) return; if (S.fuel <= 0) { alertMsg('The tank is empty. Use a fuel can', true); return hiss(300, .2, .3); }
-  P.taps--; P.spin += 2; hiss(420, .22, .6, 120); puff(P.x, P.y, P.z, 0, 2, 3, .8, 2, 1, 0x3a3230);
+  P.taps -= n; P.spin += 2; hiss(420, .22, .6, 120); puff(P.x, P.y, P.z, 0, 2, 3, .8, 2, 1, 0x3a3230);
   if (P.taps <= 0) { P.on = true; P.air = Math.min(P.air, 0); P.grace = 14; alertMsg('Engine running'); beep(60, 130, .5, .3, 'sawtooth'); } else alertMsg('Again! Tap R', true, 1.4);
 }
 
@@ -636,7 +667,7 @@ function air(dt) {
   jetT -= dt; if (jetT < 0 && leg > .85 && Math.abs(P.z - field().z) > 700 && jets.length < (leg > 3 ? 2 : 1)) { jetT = R(32, 44) - leg * 2; const m = jetMesh(), s = R() > .5 ? 1 : -1; m.position.set(P.x + s * 260, P.y + 60, P.z - 520); jets.push({ id: jid++, m, d: V(0, 0, 1), hp: 70, t: 0, cd: 1, off: 0, side: s }); tell('Enemy fighter!', true); once('jet', 'Fighter! Hold F and I\'ll give him both barrels!'); }
   P.cd -= dt;
   if (K.KeyF || K.Fire) { let b = null, bd = S.up.belt ? 270 : 190; for (const j of jets) { const d = j.m.position.distanceTo(me); if (d < bd) { bd = d; b = j; } }
-    if (P.cd < 0 && b) { if (S.ammo < 1) { P.cd = 1; alertMsg('No ammo left', true, 1); } else { P.cd = S.up.belt ? .13 : .6; if (!S.up.belt || R() < .4) S.ammo--; bang(.8); const from = me.clone().add(V(0, 1.8, 0)), hit = R() < .85 - bd / 600, to = b.m.position.clone(); if (!hit) to.add(V(R(-9, 9), R(-9, 9), R(-9, 9))); tracer(from, to, 0xffd97a, .16); cast('gun', r1(to.x), r1(to.y), r1(to.z)); if (hit) { b.hp -= S.up.belt ? 11 : 26; puff(to.x, to.y, to.z, 0, 0, 0, 1, 4, .4, 0xffc04d); } } } else if (P.cd < 0 && !b) { P.cd = .8; if (jets.length) alertMsg('Too far. Let him come closer', false, 1); } }
+    if (P.cd < 0 && b) { if (S.ammo < 1) { P.cd = 1; alertMsg('No ammo left', true, 1); } else { P.cd = S.up.belt ? .13 : .6; if (!S.up.belt || R() < .4) S.ammo--; bang(.8); const from = me.clone().add(V(0, 1.8, 0)), hit = R() < .85 - bd / 600, to = b.m.position.clone(); if (!hit) to.add(V(R(-9, 9), R(-9, 9), R(-9, 9))); tracer(from, to, 0xffd97a, .16); cast('gun', r1(to.x), r1(to.y), r1(to.z)); if (hit) { b.hp -= (S.up.belt ? 11 : 26) * (is('gun') ? 1.25 : 1); puff(to.x, to.y, to.z, 0, 0, 0, 1, 4, .4, 0xffc04d); } } } else if (P.cd < 0 && !b) { P.cd = .8; if (jets.length) alertMsg('Too far. Let him come closer', false, 1); } }
 }
 function airTick(dt) {
   const me = V(P.x, P.y, P.z), fly = mode === 'fly' || mode === 'ride';
@@ -665,6 +696,7 @@ function foot(dt) {
   // what's in reach
   near = null; let bd = 3.4; const eye = V(ME.x, ME.y + 1.75, ME.z), dir = V(-s * Math.cos(ME.pitch), Math.sin(ME.pitch), -c * Math.cos(ME.pitch));
   for (const o of f.loot) { const d = V(o.x, o.y + .3, o.z).sub(eye), l = d.length(); if (l < 3.6 && (d.dot(dir) / l > .72 || l < 2) && l < bd) { bd = l; near = { k: 'loot', o, t: `Take ${ITEMS[o.type].n.toLowerCase()}` }; } if (ITEMS[o.type].auto && l < 2.2) { take(o); near = null; break; } }
+  if (is('med')) for (const p of others()) { const a = avatars[p.peer]; if (a && p.presence.me.m === 'down' && Math.hypot(a.x - ME.x, a.z - ME.z) < 3.6) near = { k: 'mate', peer: p.peer, t: `Help ${a.n} up` }; }
   if (!near && f.trader && Math.hypot(ME.x - f.trader.x - 3, ME.z - f.trader.z) < 5.5) near = { k: 'shop', t: 'Trade' };
   if (!near && Math.hypot(ME.x - P.x, ME.z - P.z) < 6.5) near = { k: 'plane', t: guest() ? 'Climb on the wing' : 'Climb in' };
   $('prompt').textContent = near ? `${touch ? 'Use' : 'E'}: ${near.t}` : '';
@@ -675,7 +707,7 @@ function foot(dt) {
 function shoot(dt, f, eye, dir, s, c) {
   ME.cd -= dt; const gun = GUNS[S.guns[S.gun]];
   if ((K.Fire || K.KeyF) && ME.cd < 0) {
-    const dry = !gun.melee && S.ammo < 1; ME.cd = gun.cd; ME.kick = 1;
+    const dry = !gun.melee && S.ammo < 1; ME.cd = gun.cd * (is('gun') ? .8 : 1); ME.kick = 1;
     if (dry) { beep(200, 150, .05); alertMsg('No ammo. Press Q for the wrench', true, 1.4); }
     else {
       if (gun.melee) hiss(900, .12, .3, 300); else { S.ammo--; ME.shots = (ME.shots || 0) + 1; bang(gun.n2 ? .7 : 1); f.foes.forEach(e => { if (Math.hypot(e.x - ME.x, e.z - ME.z) < 60) e.st = 'fight'; }); }
@@ -684,8 +716,8 @@ function shoot(dt, f, eye, dir, s, c) {
         for (const e of f.foes) if (!e.dead) for (const [h, r] of [[1.95, .42], [1.2, .68], [.5, .5]]) { const k = e.big ? 1.35 : 1, q = V(e.x, ground(e.x, e.z) + h * k, e.z).sub(eye), t = q.dot(d); if (t > 0 && t < lim && q.addScaledVector(d, -t).length() < r * k * (gun.melee ? 1.7 : 1)) { lim = t; who = e; head = h > 1.9; } }
         let jet = null; if (!gun.melee) for (const j of jets) { const q = j.m.position.clone().sub(eye), t = q.dot(d); if (t > 0 && t < 420 && (lim >= max || t < lim) && q.addScaledVector(d, -t).length() < 6.5) { lim = t; jet = j; who = null; } }
         if (!gun.melee) tracer(eye.clone().add(V(c * .3, -.22, -s * .3)).addScaledVector(dir, 1), eye.clone().addScaledVector(d, lim), 0xffe6a0, .03);
-        if (jet) { const q = jet.m.position, dm = gun.dmg * .6; $('cross').className = 'hit'; ME.hit = .12; beep(800, 500, .06, .15); puff(q.x, q.y, q.z, 0, 0, 0, 1, 4, .4, 0xffc04d); if (guest()) ask('jh', jet.id, r1(dm)); else jet.hp -= dm; }
-        else if (who) { const dm = gun.dmg * (head ? 2 : 1); if (guest()) ask('sh', who.id, dm); else who.hp -= dm; who.st = 'fight'; $('cross').className = 'hit'; ME.hit = .12; beep(head ? 1200 : 800, 500, .06, .15); if (who.hp <= 0 && !guest()) kill(f, who); }
+        if (jet) { const q = jet.m.position, dm = gun.dmg * .6 * (is('gun') ? 1.25 : 1); $('cross').className = 'hit'; ME.hit = .12; beep(800, 500, .06, .15); puff(q.x, q.y, q.z, 0, 0, 0, 1, 4, .4, 0xffc04d); if (guest()) ask('jh', jet.id, r1(dm)); else jet.hp -= dm; }
+        else if (who) { const dm = gun.dmg * (head ? 2 : 1) * (is('gun') ? 1.25 : 1); if (guest()) ask('sh', who.id, dm); else who.hp -= dm; who.st = 'fight'; $('cross').className = 'hit'; ME.hit = .12; beep(head ? 1200 : 800, 500, .06, .15); if (who.hp <= 0 && !guest()) kill(f, who); }
         else if (lim < max) { const q = eye.clone().addScaledVector(d, lim - .1); puff(q.x, q.y, q.z, R(-1, 1), 1, R(-1, 1), .15, .6, .3, 0xd9c48e); }
       }
     }
@@ -750,14 +782,14 @@ function drawCrews() {
 }
 try { $('nick').value = localStorage.getItem('rustbird-name') || ''; } catch (e) {}
 const nick = () => { const n = clean($('nick').value); try { localStorage.setItem('rustbird-name', n); } catch (e) {} return n; };
-$('friends').onclick = () => { $('crew').hidden = false; drawCrews(); $('nick').focus(); };
+$('friends').onclick = () => { drawJobs(); $('crew').hidden = false; drawCrews(); $('nick').focus(); };
 $('crewx').onclick = () => { $('crew').hidden = true; };
 $('newcrew').onclick = () => startCrew(false); $('oldcrew').onclick = () => startCrew(true);
 async function enter(code, role) {
   if (joining || !lobby) return null; joining = true; audio(); $('crewnote').textContent = 'Connecting…'; const name = nick();
   try {
     const room = await lobby.join(code, role), mine = (room.peers().find(p => p.sameTab) || lobby.peers().find(p => p.sameTab) || {}).peer;
-    net = { role, room, code, name, me: mine, q: [], ev: [], evT: [], ak: {}, t: 0, seen: 0, stale: 0, gone: 0, run: (Date.now() % 1e8), lastRun: 0, dead: '' };
+    net = { role, room, code, name, me: mine, q: [], ev: [], evT: [], ak: {}, bank0: bank, t: 0, seen: 0, stale: 0, gone: 0, run: (Date.now() % 1e8), lastRun: 0, dead: '' };
     room.onPeers(() => {}, () => { if (net && net.room === room) lost(); });
     return net;
   } catch (e) { $('crewnote').textContent = direct() && e.message ? e.message : 'Could not connect. Try again in a moment.'; return null; } finally { joining = false; }
@@ -784,19 +816,19 @@ async function joinCrew(code) {
   if (net === n) { const why = n.room.why; leaveCrew(); $('crewnote').textContent = why || 'That crew is not answering. They may have left.'; }
 }
 function leaveCrew() {
-  const n = net; net = null; for (const k in avatars) dropAvatar(k); $('mates').textContent = ''; if (!n) return;
+  const n = net, was = bank; if (guest()) { bankNow(); if (save && bank > was) { save.money += bank - was; try { localStorage.setItem('rustbird63', JSON.stringify(save)); } catch (e) {} } } net = null; for (const k in avatars) dropAvatar(k); $('mates').textContent = ''; if (!n) return;
   if (lobby && n.role === 'host') lobby.presence({ crew: null }).catch(() => {}); n.room.leave().catch(() => {});
 }
 function lost() {
   if (guest() && !net.w) { const why = net.room.why; leaveCrew(); $('crewnote').textContent = why || 'Could not join that crew.'; return; }
-  if (guest()) { const at = { ...S, bag: [...S.bag], guns: [...S.guns], up: { ...S.up } }; leaveCrew(); plane.visible = true; mode = 'dead'; dialog('The crew is gone', 'The host left or the connection dropped. You still have everything you were carrying.', [['Keep going alone', () => { begin(at); snap(); }], ['Title screen', menu, 1]]); }
+  if (guest()) { const at = { ...S, bag: [...S.bag], guns: [...S.guns], up: { ...S.up } }; leaveCrew(); at.money = S.money = bank; plane.visible = true; mode = 'dead'; dialog('The crew is gone', 'The host left or the connection dropped. You still have everything you were carrying.', [['Keep going alone', () => { begin(at); snap(); }], ['Title screen', menu, 1]]); }
   else { leaveCrew(); if (playing()) alertMsg('Connection lost. You are flying solo', true, 4); }
 }
 
 /* what everyone sends, about 15 times a second */
 function flush() {
   const looks = mode === 'ride' ? P.yaw + ME.yaw : ME.yaw;
-  const out = { n: net.name, me: { r: net.run, m: mode, x: r2(ME.x), y: r2(ME.y), z: r2(ME.z), w: r2(looks), p: r2(ME.pitch), h: Math.round(S.hp), f: ME.shots || 0, u: ME.run ? 1 : 0 } };
+  const out = { n: net.name, me: { r: net.run, m: mode, j: S.job, x: r2(ME.x), y: r2(ME.y), z: r2(ME.z), w: r2(looks), p: r2(ME.pitch), h: Math.round(S.hp), f: ME.shots || 0, u: ME.run ? 1 : 0 } };
   if (guest()) out.q = net.q;
   else {
     const f = field(P.z), now = performance.now(); while (net.evT.length && (now - net.evT[0] > 2200 || net.ev.length > 34)) { net.evT.shift(); net.ev.shift(); }
@@ -830,12 +862,13 @@ function serve(p) {
   const q = p.presence.q; if (!Array.isArray(q)) return; let last = net.ak[p.peer] || 0;
   for (const a of q) {
     if (!Array.isArray(a) || !(a[0] > last)) continue; last = a[0]; const [, k, x, y, z] = a;
-    if (k === 'sh') for (const f of FIELDS) { const e = f.foes.find(e => e.id === x); if (e && !e.dead) { e.hp -= clamp(num(y), 0, 170); e.st = 'fight'; if (e.hp <= 0) kill(f, e); } }
+    if (k === 'sh') for (const f of FIELDS) { const e = f.foes.find(e => e.id === x); if (e && !e.dead) { e.hp -= clamp(num(y), 0, 200); e.st = 'fight'; if (e.hp <= 0) kill(f, e); } }
     if (k === 'jh') { const j = jets.find(j => j.id === x); if (j) j.hp -= clamp(num(y), 0, 100); }
     if (k === 'take' && FIELDS[x]) { const f = FIELDS[x], o = f.loot.find(o => o.id === y); if (o) { unloot(f, o); if (o.type === 'cash') S.money += o.amt; cast('got', p.peer, o.type, o.amt); } }
     if (k === 'drop' && ITEMS[x] && !ITEMS[x].auto) drop(field(num(z)), x, clamp(num(y), -800, 800), ground(num(y), num(z)) + .1, num(z));
-    if (k === 'fix' && ['fuel', 'parts', 'patch'].includes(x)) { mend(x); alertMsg(`${clean(p.presence.n)} used ${ITEMS[x].n.toLowerCase()}`); }
-    if (k === 'crank' && mode === 'fly') crank();
+    if (k === 'fix' && ['fuel', 'parts', 'patch'].includes(x)) { mend(x, p.presence.me.j); alertMsg(`${clean(p.presence.n)} used ${ITEMS[x].n.toLowerCase()}`); }
+    if (k === 'crank' && mode === 'fly') crank(p.presence.me.j === 'mech' ? 2 : 1);
+    if (k === 'aid' && p.presence.me.j === 'med') { const v = clamp(num(y), 0, 80); if (x === net.me) aided(v); else cast('aid', x, v); }
     if (k === 'pay') S.money += clamp(Math.round(num(x)), 0, 1200);
     if (k === 'buy' && WARES[x]) { const [id, c] = WARES[x]; if (S.money >= c && !S.up[id]) { S.money -= c; if (WNAME[id] && !GUNS[id] && id !== 'sack') S.up[id] = 1; cast('buy', p.peer, x); } }
   }
@@ -848,7 +881,7 @@ function follow(h, dt) {
   const ack = num((h.ak || {})[net.me]); if (net.q.length && net.q[0][0] <= ack) net.q = net.q.filter(a => a[0] > ack);
   if (fresh1) {
     net.stale = 0; net.age = 0; const old = S.at, cash = S.money;
-    [S.at, S.fuel, S.eng, S.hull, S.time, S.front, S.money, S.kills, S.secs] = s.slice(0, 9).map(v => num(v)); S.at = clamp(Math.round(S.at), 0, LAST); S.up = { belt: s[9] & 1, tank: s[9] & 2, cool: s[9] & 4 };
+    [S.at, S.fuel, S.eng, S.hull, S.time, S.front, S.money, S.kills, S.secs] = s.slice(0, 9).map(v => num(v)); if (net.base === undefined) net.base = S.money; S.at = clamp(Math.round(S.at), 0, LAST); S.up = { belt: s[9] & 1, tank: s[9] & 2, cool: s[9] & 4 };
     if (S.at > old && S.at < LAST) { alertMsg(`Landed at ${FIELDS[S.at].name}`); keep(); }
     if (cash !== S.money && !$('shop').hidden) drawShop();
     [, , , , , , P.v, P.thr, P.on, P.heat, P.ground, P.taps] = w.P.map(v => num(v)); mirror(w);
@@ -866,7 +899,7 @@ function follow(h, dt) {
 }
 const keep = () => { mySave = JSON.parse(JSON.stringify({ hp: Math.max(60, S.hp), ammo: S.ammo, guns: S.guns, gun: S.gun, bag: S.bag, slots: S.slots })); };
 function board(w) { // a new run, or joining one
-  worldSeed = num(w.s, 1); const at = clamp(num(w.S[0]), 0, LAST); S = { ...fresh(), at, money: 0 }; if (at && mySave) Object.assign(S, JSON.parse(JSON.stringify(mySave))); else mySave = null;
+  worldSeed = num(w.s, 1); const at = clamp(num(w.S[0]), 0, LAST); S = { ...fresh(), at, money: 0, job }; if (at && mySave) Object.assign(S, JSON.parse(JSON.stringify(mySave))); else { mySave = null; kit(); }
   FIELDS.forEach(q => q.i < LAST && q.i >= at && build(q)); clearAir(); net.hm = ''; hurt = shake = 0; tips = { can: 0 };
   [P.x, P.y, P.z, P.yaw, P.pitch, P.roll] = w.P.map(v => num(v)); plane.visible = true;
   const side = net.me > net.host ? 5 : 8; Object.assign(ME, { x: P.x + side + 5, z: P.z + 7 + side / 2, yaw: .85, pitch: -.03, vy: 0, shots: 0 }); ME.y = ground(ME.x, ME.z);
@@ -894,6 +927,7 @@ function mirrorMove(dt) {
 function hear([, k, a, b, c, d, e, f]) {
   if (k === 'hit' && a === net.me) hitMe(clamp(num(b), 0, 40), 'Raiders got you.');
   if (k === 'got' && a === net.me && ITEMS[b]) { if (b === 'cash') { beep(900, 1300, .12); alertMsg(`+$${num(c)} for the crew`, false, 1); } else { give(b, num(c, 1)); gotTip(b); } }
+  if (k === 'aid' && a === net.me) aided(clamp(num(b), 0, 80));
   if (k === 'buy' && a === net.me && WARES[b]) { ware(WARES[b][0]); drawShop(); }
   if (k === 'msg') alertMsg(String(a).slice(0, 80), !!b, 3);
   if (k === 'say') say(String(a).slice(0, 160));
@@ -916,7 +950,7 @@ function crewDraw(ps, dt) {
     if (s.m === 'ride') { const q = seatPos(seatOf(p.peer)); a.x = q.x; a.y = q.y; a.z = q.z; g.position.copy(q); g.rotation.set(P.pitch, yaw, P.roll); g.legs.forEach(l => l.rotation.x = 0); }
     else { const ox = a.x, oz = a.z, far = Math.hypot(x - a.x, z - a.z) > 25; a.x = far ? x : lerp(a.x, x, k); a.y = far ? y : lerp(a.y, y, k); a.z = far ? z : lerp(a.z, z, k); const mv = Math.hypot(a.x - ox, a.z - oz); a.w += mv * 2.2; g.legs[0].rotation.x = mv > .005 ? Math.sin(a.w) * .7 : 0; g.legs[1].rotation.x = -g.legs[0].rotation.x; g.position.set(a.x, a.y + (s.m === 'down' ? .3 : 0), a.z); g.rotation.set(s.m === 'down' ? 1.5 : 0, yaw, 0); }
     if (num(s.f) > a.f) { const e = V(a.x, a.y + 1.5, a.z), pi = num(s.p), d = V(-Math.sin(yaw) * Math.cos(pi), Math.sin(pi), -Math.cos(yaw) * Math.cos(pi)); tracer(e.clone().addScaledVector(d, 1.5), e.clone().addScaledVector(d, 90), 0xffe6a0, .03); bang(.7); if (hosting()) field().foes.forEach(q => { if (Math.hypot(q.x - a.x, q.z - a.z) < 60) q.st = 'fight'; }); }
-    a.f = num(s.f); html += `<div>${a.n.replace(/&/g, '&amp;')}<div class="bar"><i style="width:${clamp(num(s.h), 0, 100)}%"></i></div></div>`;
+    a.f = num(s.f); html += `<div>${a.n.replace(/&/g, '&amp;')}${JOBS[s.j] ? `<small>${JOBS[s.j].n}</small>` : ''}<div class="bar"><i style="width:${clamp(num(s.h), 0, 100)}%"></i></div></div>`;
   }
   if (direct() && hosting()) html = `<div>Code ${net.code.toUpperCase()}</div>` + html;
   if (html !== net.html) { net.html = html; $('mates').innerHTML = html; }
@@ -950,6 +984,7 @@ function hud(dt) {
   [...$('dots').children].forEach((d, i) => d.className = i <= S.at ? 'done' : ''); const nx = FIELDS[Math.min(LAST, S.at + 1)], gap = Math.max(0, S.front - z);
   $('where').textContent = `${nx.name}: ${(Math.hypot(nx.z - z, nx.x - x) / 100).toFixed(1)} km. Front line: ${(gap / 100).toFixed(1)} km behind`; $('where').style.color = gap < 600 ? '#ffb08f' : '';
   $('cash').textContent = '$' + S.money; $('ammo').textContent = S.ammo; $('gname').textContent = mode === 'fly' ? (S.up.belt ? "Grandpa's machine gun" : "Grandpa's shotgun") : GUNS[S.guns[S.gun]].n; $('gun').style.bottom = '';
+  if ($('hpn').dataset.j !== S.job) { $('hpn').dataset.j = S.job; $('hpn').textContent = `Health (${JOBS[S.job].n.toLowerCase()})`; }
   $('hpb').style.width = clamp(S.hp, 0, 100) + '%'; $('hurt').style.opacity = hurt; hurt = Math.max(0, hurt - dt * 1.6);
   $('goal').textContent = mode === 'foot' ? (S.fuel < 60 ? `Tank is ${Math.round(S.fuel)}% full. Find fuel cans and pour them in` : `Tank is ${Math.round(S.fuel)}% full. Climb in when you're ready`) : mode === 'fly' && P.ground && P.v < 3 && S.at && P.air > 1 ? tt('Press E to climb out') : '';
   if (mode === 'fly' || mode === 'ride') { $('prompt').textContent = ''; needle('speed', P.v / 80); needle('alt', Math.max(0, P.y - 1.9) / 270); needle('fuel', S.fuel / cap()); needle('heat', P.heat / 105); bar('thr', P.thr * 100); bar('eng', S.eng); bar('hull', S.hull); }
@@ -969,6 +1004,7 @@ function tick(dt) {
   } else if (!frozen()) {
     if (net) netTick(dt); if (guest() && !net.w) return;
     if (playing() && !guest()) { S.secs += dt; S.time = (S.time + dt / 330) % 1; if (S.secs > 45 || S.at) S.front = Math.max(-END + 500, S.front - (8 + Math.max(0, S.front - (mode === 'fly' ? P.z : ME.z)) * .004) * dt); }
+    if (is('med') && playing() && mode !== 'down') S.hp = Math.min(100, S.hp + dt);
     if (mode === 'fly') fly(dt); if (mode === 'foot') foot(dt); if (mode === 'ride') riding(dt); if (guest()) mirrorMove(dt); else if (playing()) foes(dt, field()); airTick(dt);
     const z = mode === 'fly' || mode === 'ride' ? P.z : ME.z;
     if (playing() && z > S.front && S.at < LAST) { once('front', 'The front line caught us! Go, go!'); if (R() < dt * 2.5) { const o = mode === 'fly' || mode === 'ride' ? P : ME; boom(o.x + R(-16, 16), o.y + 2, o.z + R(-16, 16), 1.2); blast(); mode === 'fly' || mode === 'ride' ? hitPlane(4, 'The front line caught up with you.') : hitMe(9, 'The front line caught up with you.'); } }
@@ -993,8 +1029,9 @@ function tick(dt) {
   light(); if (mode !== 'menu') hud(dt);
 }
 function loop(t) { requestAnimationFrame(loop); const dt = Math.min(.05, (t - last) / 1000); last = t; if (dt <= 0 || (mode === 'menu' && scrollY > innerHeight)) return; tick(dt); gl.render(scene, cam); }
-document.addEventListener('visibilitychange', () => { if (document.hidden && playing()) { idle(); if (!paused && !net) pause(); } });
-$('play').onclick = () => { begin(); snap(); }; $('cont').onclick = () => begin(save); $('mute').onclick = () => { mute(); $('mute').blur(); }; $('pauseb').onclick = () => { if (!paused) pause(); };
+document.addEventListener('visibilitychange', () => { if (document.hidden) bankNow(); if (document.hidden && playing()) { idle(); if (!paused && !net) pause(); } });
+$('play').onclick = () => pickJob(() => { begin(); snap(); }); $('cont').onclick = () => save.job ? begin(save) : pickJob(() => begin(save)); $('mute').onclick = () => { mute(); $('mute').blur(); }; $('pauseb').onclick = () => { if (!paused) pause(); };
 $('play').disabled = false; $('play').textContent = 'Play'; menu(); requestAnimationFrame(loop);
-window.rustbird = { get S() { return S; }, P, ME, K, FIELDS, tick, act, get mode() { return mode; }, get net() { return net; }, get avatars() { return avatars; }, startCrew, joinCrew, get lobby() { return lobby; }, get jets() { return jets; }, get near() { return near; }, draw: () => gl.render(scene, cam) };
+drawJobs();
+window.rustbird = { get bank() { return bank; }, get S() { return S; }, P, ME, K, FIELDS, tick, act, get mode() { return mode; }, get net() { return net; }, get avatars() { return avatars; }, startCrew, joinCrew, get lobby() { return lobby; }, get jets() { return jets; }, get near() { return near; }, draw: () => gl.render(scene, cam) };
 }
