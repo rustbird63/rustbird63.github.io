@@ -708,7 +708,15 @@ const K = {}, T = { x: 0, y: 0 }, skid = { id: null, x: 0, y: 0 };
 let drag = null;
 const playing = () => mode === 'fly' || mode === 'foot' || mode === 'ride' || mode === 'down', looking = () => mode === 'foot' || mode === 'ride';
 const idle = () => { for (const k in K) K[k] = false; stickOff(); drag = null; };
-function lock() { if (!touch && looking()) try { const r = gl.domElement.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) {} }
+const aiming = () => looking() && !paused;
+let relock = 0;
+function lock(again) { // browsers refuse for about a second after Esc, so try once more
+  clearTimeout(relock); if (touch || !aiming() || document.pointerLockElement) return;
+  const no = () => { if (!again) relock = setTimeout(lock, 1400, true); };
+  try { const r = gl.domElement.requestPointerLock(); if (r && r.catch) r.catch(no); } catch (e) { no(); }
+}
+// the browser grants the lock a moment later: if a menu opened meanwhile, give the cursor straight back
+document.addEventListener('pointerlockchange', () => { if (!aiming()) unlock(); });
 const unlock = () => { if (document.pointerLockElement) document.exitPointerLock(); };
 addEventListener('keydown', e => {
   if (!playing() || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -777,7 +785,7 @@ function hitMe(d, why) { if (mode !== 'foot') return; S.hp -= d; hurt = Math.min
 const unlockSoon = () => { $('prompt').textContent = ''; near = null; };
 
 /* ---------- flow ---------- */
-function begin(from) {
+function begin(from, menuNext) {
   audio(); S = from ? { ...fresh(), ...JSON.parse(JSON.stringify(from)) } : { ...fresh(), money: purse() };
   S.job = !net && from && JOBS[from.job] ? from.job : job; if (!from) kit();
   worldSeed = Math.floor(Math.random() * 1e9); if (net) { net.run++; net.dead = ''; }
@@ -787,7 +795,7 @@ function begin(from) {
   Object.assign(ME, { x: f.x + 13, y: 0, z: f.z + 177, yaw: .85, pitch: -.03, vy: 0, inv: 0 });
   clearAir(); tips = {}; jetT = 26; raidT = 20; ME.shots = 0; plane.visible = true; flakZones.forEach(z => { z.said = 0; }); quitDone = S.at > 0; hurt = shake = 0;
   gramps.position.set(f.x + 5.5, 0, f.z + 168); gramps.rotation.y = -2.4;
-  openGame(); setMode('foot'); drawBag(); drawGun(); fit(); lock(); $('alert').textContent = '';
+  openGame(); setMode('foot'); drawBag(); drawGun(); fit(); if (!menuNext) lock(); $('alert').textContent = '';
   say(S.at ? "Back on our feet. Let's get her fueled up." : "There's the front line, kid. Grab those fuel cans. This old bird's our only way out.", 8);
 }
 function openGame() { if (touch && !document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); document.body.classList.add('playing'); scrollTo(0, 0); $('hud').hidden = false; $('over').hidden = $('shop').hidden = $('crew').hidden = $('job').hidden = true; idle(); paused = false; }
@@ -1043,7 +1051,7 @@ async function enter(code, role) {
 }
 async function startCrew() {
   const AZ = 'abcdefghjkmnpqrstuvwxyz23456789', code = direct() ? Array.from(crypto.getRandomValues(new Uint8Array(5)), b => AZ[b % AZ.length]).join('') : 'crew-' + Math.random().toString(36).slice(2, 9); if (!await enter(code, 'host')) return;
-  $('crew').hidden = true; begin();
+  $('crew').hidden = true; begin(null, direct());
   if (direct()) invite(); else alertMsg('Crew open! Friends can join from this page', false, 5); lobby.presence({ crew: { code, name: net.name, n: 1 } }).catch(() => {});
 }
 function invite() {
