@@ -93,6 +93,19 @@ function pickJob(fn) { jobThen = fn; drawJobs(); $('savings').textContent = `You
 $('jobs').onclick = e => { const b = e.target.closest('button'); if (!b) return; setJob(b.dataset.job); $('job').hidden = true; const f = jobThen; jobThen = null; if (f) f(); };
 $('crewjobs').onclick = e => { const b = e.target.closest('button'); if (b) { setJob(b.dataset.job); $('crewjobs').querySelector(`[data-job=${job}]`).focus(); } };
 $('jobx').onclick = () => { $('job').hidden = true; };
+/* ---------- settings: kept on this device ---------- */
+const OPTS = { vol: [70, 0, 100, v => v ? v + '%' : 'Off'], sens: [100, 20, 300, v => v + '%'], fov: [74, 60, 100, v => v + '°'] }, opt = {};
+try { Object.assign(opt, JSON.parse(localStorage.getItem('rustbird-settings')) || {}); } catch (e) {}
+for (const k in OPTS) { const [d, lo, hi] = OPTS[k]; opt[k] = Number.isFinite(opt[k]) ? Math.min(hi, Math.max(lo, opt[k])) : d; }
+const loud = () => opt.vol / 140, sens = () => opt.sens / 100, zoom = () => opt.fov / 74;
+function drawOpts() { for (const k in OPTS) { const t = OPTS[k][3](opt[k]); $('o-' + k).value = opt[k]; $('o-' + k).setAttribute('aria-valuetext', t); $('v-' + k).textContent = t; } }
+function setOpt(k, v) { opt[k] = +v; try { localStorage.setItem('rustbird-settings', JSON.stringify(opt)); } catch (e) {} drawOpts(); if (k === 'vol') { if (muted) mute(); else if (master) master.gain.value = loud(); } }
+const shutOpts = () => { $('opts').hidden = true; $('setb').focus(); };
+for (const k in OPTS) $('o-' + k).oninput = e => setOpt(k, e.target.value);
+$('o-vol').onchange = () => { audio(); beep(700, 500, .12, .2); };
+$('setb').onclick = () => { drawOpts(); $('opts').hidden = false; $('o-vol').focus(); };
+$('optx').onclick = shutOpts; $('optr').onclick = () => { for (const k in OPTS) setOpt(k, OPTS[k][0]); };
+$('opts').onkeydown = e => { if (e.key === 'Escape') shutOpts(); };
 const P = { x: 0, y: 2, z: 0, yaw: 0, pitch: 0, roll: 0, v: 0, thr: 0, on: false, heat: 20, ground: true, taps: 0, air: 0, cd: 0, bump: 0, spin: 0 };
 const ME = { x: 8, y: 0, z: 0, yaw: 0, pitch: 0, vy: 0, cd: 0, bob: 0, inv: 0 };
 let jets = [], shots = [], flak = [], raidT = 20, jetT = 30, flakT = 2, quitDone = false, alertT = 0, talkT = 0, hurt = 0, shake = 0, near = null, tips = {};
@@ -611,7 +624,7 @@ let AC, eng, engG, master, noiseBuf, muted = false;
 function audio() {
   if (AC) return AC.resume();
   try {
-    AC = new (window.AudioContext || window.webkitAudioContext)(); master = AC.createGain(); master.gain.value = muted ? 0 : .5; master.connect(AC.destination);
+    AC = new (window.AudioContext || window.webkitAudioContext)(); master = AC.createGain(); master.gain.value = muted ? 0 : loud(); master.connect(AC.destination);
     noiseBuf = AC.createBuffer(1, AC.sampleRate, AC.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     engG = AC.createGain(); engG.gain.value = 0; const lp = AC.createBiquadFilter(); lp.frequency.value = 520; engG.connect(lp); lp.connect(master);
     eng = [1, 1.51, .5].map(k => { const o = AC.createOscillator(); o.type = 'sawtooth'; o.k = k; o.connect(engG); o.start(); return o; });
@@ -620,7 +633,7 @@ function audio() {
 function hiss(f, len, vol, f2 = f) { if (!AC) return; const s = AC.createBufferSource(), g = AC.createGain(), q = AC.createBiquadFilter(), t = AC.currentTime; s.buffer = noiseBuf; s.loop = true; q.type = 'lowpass'; q.frequency.setValueAtTime(f, t); q.frequency.exponentialRampToValueAtTime(f2, t + len); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + len); s.connect(q); q.connect(g); g.connect(master); s.start(t, R(.5)); s.stop(t + len); }
 function beep(f, f2, len, vol = .2, type = 'square') { if (!AC) return; const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime; o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f2, t + len); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + len); o.connect(g); g.connect(master); o.start(t); o.stop(t + len); }
 const bang = (k = 1) => hiss(3200 * k, .25, .7, 200), blast = () => hiss(900, 1.1, 1, 50);
-function mute() { muted = !muted; if (master) master.gain.value = muted ? 0 : .5; $('wave').style.display = muted ? 'none' : ''; }
+function mute() { muted = !muted; if (master) master.gain.value = muted ? 0 : loud(); $('wave').style.display = muted ? 'none' : ''; }
 
 /* ---------- messages ---------- */
 // on touch screens, name the buttons instead of the keys
@@ -726,7 +739,7 @@ addEventListener('pointerup', e => { if (drag && drag.id === e.pointerId) drag =
 addEventListener('pointermove', e => {
   if (!looking() || paused) return; let dx = 0, dy = 0, k = .0024;
   if (document.pointerLockElement) { dx = e.movementX; dy = e.movementY; } else if (drag && drag.id === e.pointerId) { dx = e.clientX - drag.x; dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; k = .006; }
-  ME.yaw -= clamp(dx, -200, 200) * k; ME.pitch = clamp(ME.pitch - clamp(dy, -200, 200) * k, -1.4, 1.4);
+  k *= sens(); ME.yaw -= clamp(dx, -200, 200) * k; ME.pitch = clamp(ME.pitch - clamp(dy, -200, 200) * k, -1.4, 1.4);
 });
 for (const [k, c, t] of [['Fire', 'fire', 'Fire'], ['Space', 'up', 'Faster'], ['ShiftLeft', 'slow', 'Slower'], ['Space', 'jump', 'Jump'], ['KeyQ', 'swap', 'Swap'], ['KeyR', 'start', 'Start']]) { const b = document.createElement('button'); b.className = c; b.textContent = t; b.dataset.k = k; $('btns').append(b); }
 $('btns').addEventListener('pointerdown', e => { const k = e.target.dataset.k; if (!k || paused) return; e.preventDefault(); e.target.setPointerCapture(e.pointerId); K[k] = true; act(k); if (k === 'Fire') drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; }); // keep aiming with the thumb that shoots
@@ -919,7 +932,7 @@ function airTick(dt) {
 /* ---------- on foot ---------- */
 function foot(dt) {
   const f = field(), fx = clamp(ax('KeyD', 'KeyA') + T.x, -1, 1), fz = clamp(ax('KeyW', 'KeyS') + ax('ArrowUp', 'ArrowDown') + T.y, -1, 1), run = K.ShiftLeft || K.ShiftRight || T.run, sp = (run ? 11 : 7) / Math.max(1, Math.hypot(fx, fz));
-  ME.yaw += ax('ArrowLeft', 'ArrowRight') * 2.3 * dt;
+  ME.yaw += ax('ArrowLeft', 'ArrowRight') * 2.3 * sens() * dt;
   const s = Math.sin(ME.yaw), c = Math.cos(ME.yaw); ME.x += (fx * c - fz * s) * sp * dt; ME.z += (-fx * s - fz * c) * sp * dt; ME.x = clamp(ME.x, -800, 800); slide(ME, .5, 1.8, f, ME.y);
   let g = ground(ME.x, ME.z); for (const b of f.walls) if (ME.x > b.x0 - .3 && ME.x < b.x1 + .3 && ME.z > b.z0 - .3 && ME.z < b.z1 + .3 && ME.y >= b.y1 - .35) g = Math.max(g, b.y1);
   g = Math.max(g, WATER - .6); ME.vy -= 22 * dt; ME.y += ME.vy * dt; if (ME.y <= g) { ME.y = g; ME.vy = K.Space ? 7.6 : 0; } else if (ME.vy <= 0 && ME.y - g < .35) ME.y = g;
@@ -982,7 +995,7 @@ function foes(dt, f) {
 }
 
 function riding(dt) {
-  const q = seatPos(seatOf(net.me)), y = P.yaw + ME.yaw; ME.x = q.x; ME.y = q.y; ME.z = q.z; ME.run = 0; ME.yaw += ax('ArrowLeft', 'ArrowRight') * 2.3 * dt; ME.pitch = clamp(ME.pitch + (ax('ArrowUp', 'ArrowDown') + 0) * 1.4 * dt, -1.4, 1.4); if (touch) { ME.yaw -= T.x * 2 * dt; ME.pitch = clamp(ME.pitch + T.y * 1.4 * dt, -1.4, 1.4); }
+  const q = seatPos(seatOf(net.me)), y = P.yaw + ME.yaw; ME.x = q.x; ME.y = q.y; ME.z = q.z; ME.run = 0; ME.yaw += ax('ArrowLeft', 'ArrowRight') * 2.3 * sens() * dt; ME.pitch = clamp(ME.pitch + (ax('ArrowUp', 'ArrowDown') + 0) * 1.4 * dt, -1.4, 1.4); if (touch) { ME.yaw -= T.x * 2 * dt; ME.pitch = clamp(ME.pitch + T.y * 1.4 * dt, -1.4, 1.4); }
   const s = Math.sin(y), c = Math.cos(y); shoot(dt, field(), V(ME.x, ME.y + 1.4, ME.z), V(-s * Math.cos(ME.pitch), Math.sin(ME.pitch), -c * Math.cos(ME.pitch)), s, c);
 }
 /* ---------- co-op ----------
@@ -1255,8 +1268,8 @@ function tick(dt) {
     // cameras
     shake = Math.max(0, shake - dt * 1.4); const sh = calm ? 0 : shake * .7;
     if (mode === 'down') { cam.position.set(ME.x, ME.y + .6, ME.z); cam.rotation.set(.15, ME.yaw, .5, 'YXZ'); }
-    else if (looking()) { const rd = mode === 'ride'; cam.fov = lerp(cam.fov, (ME.run && !rd ? 80 : 74) * tall(), .1); cam.position.set(ME.x + (rd ? R(-sh, sh) * .3 : 0), ME.y + (rd ? 1.4 : 1.75 + Math.sin(ME.bob) * .06), ME.z); cam.rotation.set(ME.pitch, ME.yaw + (rd ? P.yaw : 0), 0, 'YXZ'); ME.kick = Math.max(0, (ME.kick || 0) - dt * 6); hands.position.set(.32, -.3 + Math.cos(ME.bob) * .012, -.6 + ME.kick * .1); hands.rotation.x = GUNS[S.guns[S.gun]].melee ? -ME.kick * 1.3 : ME.kick * .18; }
-    else if (mode === 'fly' || mode === 'won') { const a = P.yaw, d = mode === 'won' ? -13 : 15; camP.set(P.x + Math.sin(a) * d + (mode === 'won' ? 8 : 0), P.y + 4.6 - P.pitch * 5, P.z + Math.cos(a) * d); const gg = ground(camP.x, camP.z) + 1.5; if (camP.y < gg) camP.y = gg; if (cam.position.distanceTo(camP) > 60) cam.position.copy(camP); else cam.position.lerp(camP, 1 - Math.exp(-dt * 9)); cam.fov = lerp(cam.fov, (62 + P.v * .16) * tall(), .1); look.set(P.x - Math.sin(a) * 14, P.y + 1.6 + P.pitch * 9, P.z - Math.cos(a) * 14); if (mode === 'won') look.set(P.x, P.y + 1, P.z); cam.up.set(0, 1, 0); cam.lookAt(look); cam.rotateZ(P.roll * .22); cam.position.x += R(-sh, sh); cam.position.y += R(-sh, sh); }
+    else if (looking()) { const rd = mode === 'ride'; cam.fov = lerp(cam.fov, (opt.fov + (ME.run && !rd ? 6 : 0)) * tall(), .1); cam.position.set(ME.x + (rd ? R(-sh, sh) * .3 : 0), ME.y + (rd ? 1.4 : 1.75 + Math.sin(ME.bob) * .06), ME.z); cam.rotation.set(ME.pitch, ME.yaw + (rd ? P.yaw : 0), 0, 'YXZ'); ME.kick = Math.max(0, (ME.kick || 0) - dt * 6); hands.position.set(.32, -.3 + Math.cos(ME.bob) * .012, -.6 + ME.kick * .1); hands.rotation.x = GUNS[S.guns[S.gun]].melee ? -ME.kick * 1.3 : ME.kick * .18; }
+    else if (mode === 'fly' || mode === 'won') { const a = P.yaw, d = mode === 'won' ? -13 : 15; camP.set(P.x + Math.sin(a) * d + (mode === 'won' ? 8 : 0), P.y + 4.6 - P.pitch * 5, P.z + Math.cos(a) * d); const gg = ground(camP.x, camP.z) + 1.5; if (camP.y < gg) camP.y = gg; if (cam.position.distanceTo(camP) > 60) cam.position.copy(camP); else cam.position.lerp(camP, 1 - Math.exp(-dt * 9)); cam.fov = lerp(cam.fov, (62 + P.v * .16) * zoom() * tall(), .1); look.set(P.x - Math.sin(a) * 14, P.y + 1.6 + P.pitch * 9, P.z - Math.cos(a) * 14); if (mode === 'won') look.set(P.x, P.y + 1, P.z); cam.up.set(0, 1, 0); cam.lookAt(look); cam.rotateZ(P.roll * .22); cam.position.x += R(-sh, sh); cam.position.y += R(-sh, sh); }
     cam.updateProjectionMatrix();
   }
   dress();
@@ -1277,5 +1290,5 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) bankN
 $('play').onclick = () => pickJob(() => begin()); $('mute').onclick = () => { mute(); $('mute').blur(); }; $('pauseb').onclick = () => { if (!paused) pause(); };
 $('play').disabled = false; $('play').textContent = 'Play'; menu(); requestAnimationFrame(loop);
 drawJobs();
-window.rustbird = { get calls() { return gl.info.render.calls; }, get bank() { return bank; }, get S() { return S; }, P, ME, K, T, FIELDS, SITES, tick, act, get mode() { return mode; }, get net() { return net; }, get avatars() { return avatars; }, startCrew, joinCrew, get lobby() { return lobby; }, get jets() { return jets; }, get near() { return near; }, draw: () => gl.render(scene, cam) };
+window.rustbird = { cam, opt, get gain() { return master && master.gain.value; }, get calls() { return gl.info.render.calls; }, get bank() { return bank; }, get S() { return S; }, P, ME, K, T, FIELDS, SITES, tick, act, get mode() { return mode; }, get net() { return net; }, get avatars() { return avatars; }, startCrew, joinCrew, get lobby() { return lobby; }, get jets() { return jets; }, get near() { return near; }, draw: () => gl.render(scene, cam) };
 }

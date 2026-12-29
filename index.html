@@ -116,6 +116,8 @@ body.playing #site,body.playing .band,body.playing footer{display:none}
 .dlg h2{font-size:clamp(28px,5vw,42px)}
 #codebox{flex-wrap:nowrap}#code{text-transform:uppercase}#op input{margin-top:12px}#crews{display:grid;gap:10px}#crews:empty{display:none}label{font-weight:700;margin-bottom:-10px}
 input{font:600 17px Barlow,Arial,sans-serif;color:var(--ink);background:#fff;border:2px solid var(--ink);border-radius:6px;min-height:46px;padding:8px 12px;width:100%}
+.opt{display:grid;grid-template-columns:1fr auto;gap:2px 12px}.opt label{margin:0}.opt output{font-weight:700}.opt input,.opt small{grid-column:1/-1}.opt small{font-size:15px}input[type=range]{padding:0;border:0;background:none;min-height:40px;accent-color:#a83a22;cursor:pointer;touch-action:pan-y}
+@media(max-height:480px) and (min-width:481px){.opt{grid-template-columns:165px 1fr 48px;align-items:center}.opt input{grid-column:2;grid-row:1}.opt output{grid-column:3;grid-row:1;text-align:right}.opt small{display:none}}
 .dlg .alt{background:#ecd3a4}.dlg :focus-visible{outline-color:#1d1512}
 #mates{position:absolute;top:150px;left:16px;width:130px;display:grid;gap:6px;font-size:15px;line-height:1.2}#mates .bar{height:7px}#mates .bar i{background:#e8503a}
 .jobs{display:grid;gap:8px}
@@ -172,7 +174,7 @@ body.playing #hero{height:100dvh}
     <div class="pitch">
       <h1>Rustbird '63</h1>
       <p>Your country is at war. The safe city is 156 km away. All you have is Grandpa's 1963 plane, and it can barely run.</p>
-      <div class="row"><button id="play" disabled>Loading the plane…</button><button id="friends" class="alt">Play with friends</button></div>
+      <div class="row"><button id="play" disabled>Loading the plane…</button><button id="friends" class="alt">Play with friends</button><button id="setb" class="alt">Settings</button></div>
     </div>
   </div>
   <div id="hud" hidden>
@@ -201,6 +203,9 @@ body.playing #hero{height:100dvh}
     <p id="crewnote" role="status"></p><div id="crews"></div>
     <div class="row"><button id="newcrew">Start a crew</button><button id="crewx" class="alt">Back</button><claude-share></claude-share></div></div></div>
   <div id="over" class="dlg" hidden><div><h2 id="ot"></h2><p id="op"></p><div class="row" id="ob"></div></div></div>
+  <div id="opts" class="dlg" role="dialog" aria-modal="true" aria-labelledby="opth" hidden><div><h2 id="opth">Settings</h2>
+    <div class="opt"><label for="o-vol">Sound</label><output id="v-vol" for="o-vol"></output><input id="o-vol" type="range" min="0" max="100" step="5"></div><div class="opt"><label for="o-sens">Look sensitivity</label><output id="v-sens" for="o-sens"></output><input id="o-sens" type="range" min="20" max="300" step="10"><small>How fast you turn with the mouse, arrow keys or your thumb.</small></div><div class="opt"><label for="o-fov">Field of view (FOV)</label><output id="v-fov" for="o-fov"></output><input id="o-fov" type="range" min="60" max="100" step="1"><small>Higher shows more around you. Lower zooms in.</small></div>
+    <div class="row"><button id="optx">Done</button><button id="optr" class="alt">Reset</button></div></div></div>
   <div id="job" class="dlg" hidden><div><h2>Pick your class</h2><p id="savings"></p><div id="jobs" class="jobs"></div><div class="row"><button id="jobx" class="alt">Back</button></div></div></div>
 </section>
 
@@ -259,7 +264,7 @@ body.playing #hero{height:100dvh}
 </div></section>
 <footer>Rustbird '63 is a fan-made game inspired by Dead Rails. It is not connected to Roblox. The country and the war are made up.</footer>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="p2p.js?v=5"></script>
-<script src="game.js?v=5"></script>
+<script src="p2p.js?v=6"></script>
+<script src="game.js?v=6"></script>
 </body>
 </html>
