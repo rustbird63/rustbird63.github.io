@@ -4,7 +4,10 @@
 <meta charset="utf-8">
 <title>Rustbird '63</title>
 <meta name="claude:search" content="A 3D survival browser game in the spirit of Dead Rails, but with a plane, for one player or a co-op crew of up to four. You fly Grandpa's worn-out 1963 biplane across a country at war, land at airfields, search buildings on foot for fuel and parts, fight off raiders, trade, and try to reach Haven City. Sunset-coloured poster page with a live 3D scene, controls guide and route map.">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#2b1d2b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Barlow:wght@500;600;700&display=swap">
 <style>
 :root{color-scheme:dark;--ink:#1d1512;--dusk:#2b1d2b;--fire:#f0683a;--paint:#f5c543;--paper:#fff1d6}
@@ -70,11 +73,15 @@ body.playing #site,body.playing .band,body.playing footer{display:none}
 #alert{position:absolute;top:21%;left:50%;transform:translateX(-50%);width:min(90%,620px);text-align:center;font:400 clamp(20px,3.6vw,31px)/1.15 "Alfa Slab One",serif;color:#fff;-webkit-text-stroke:0}
 #alert.bad{color:#ff8a5c}
 #prompt{position:absolute;top:60%;left:50%;transform:translateX(-50%);background:#1d1512d9;border-radius:6px;padding:8px 14px;white-space:nowrap}
+.mark{font-size:14px;opacity:.95}.mark::before{width:12px;height:12px;border-color:#fff1d6}
+#track s{position:absolute;top:9px;width:7px;height:7px;margin-left:-3px;border-radius:50%;background:#c9b48a;border:1px solid var(--ink)}
+.top{display:flex;justify-content:space-between;gap:12px;align-items:center}
+#mine p{font-size:16px}#sell{justify-self:start}
 #prompt:empty,#alert:empty{display:none}
 #cross{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px;background:linear-gradient(#fff,#fff) 50% 50%/2px 100% no-repeat,linear-gradient(#fff,#fff) 50% 50%/100% 2px no-repeat;opacity:.85}
 #cross.hit{filter:brightness(.9) sepia(1) saturate(9) hue-rotate(-30deg);transform:scale(1.35)}
-#mark{position:absolute;left:0;top:0;text-align:center;font-size:15px;line-height:1.15;white-space:nowrap}
-#mark::before{content:"";display:block;width:16px;height:16px;margin:0 auto 5px;border:4px solid var(--paint);transform:rotate(45deg);box-shadow:0 0 0 2px #0006}
+#mark,.mark{position:absolute;left:0;top:0;text-align:center;font-size:15px;line-height:1.15;white-space:nowrap}
+#mark::before,.mark::before{content:"";display:block;width:16px;height:16px;margin:0 auto 5px;border:4px solid var(--paint);transform:rotate(45deg);box-shadow:0 0 0 2px #0006}
 #panel{position:absolute;left:50%;bottom:0;transform:translateX(-50%);display:flex;align-items:flex-end;gap:10px;padding:12px 18px 8px;background:linear-gradient(#5d3324,#371c15);border-radius:16px 16px 0 0;border:3px solid #22100c;border-bottom:0;text-shadow:none}
 #panel svg{width:clamp(66px,10.5vw,104px);display:block}
 .conds{width:clamp(78px,14vw,140px);font-size:14px;line-height:1.2;display:grid;gap:7px;padding-bottom:6px}
@@ -97,8 +104,13 @@ body.playing #site,body.playing .band,body.playing footer{display:none}
 #touch{position:absolute;inset:0}
 #stick{position:absolute;left:22px;bottom:150px;width:124px;height:124px;border-radius:50%;background:#0005;border:2px solid #fff6;pointer-events:auto;touch-action:none}
 #stick i{position:absolute;left:37px;top:37px;width:50px;height:50px;border-radius:50%;background:#fffb}
-#btns{position:absolute;right:12px;bottom:130px;display:grid;grid-template-columns:68px 68px;gap:8px}
-#btns button{height:58px;padding:0;font-size:15px;touch-action:none;background:#1d1512c0;color:var(--paper);box-shadow:none;border:2px solid #fff5}
+#btns{position:absolute;right:12px;bottom:130px;width:166px;height:176px}
+#btns button{position:absolute;border-radius:50%;width:66px;height:66px;min-height:0;padding:0;font-size:15px;touch-action:none;background:#1d1512b8;color:var(--paper);box-shadow:none;border:2px solid #fff6}
+#btns button:active{transform:scale(.94);background:#5d3324}
+#btns .fire{right:0;bottom:0;width:88px;height:88px;font-size:18px;background:#a83a22d0}
+#btns .slow,#btns .jump{right:98px;bottom:0}#btns .up{right:98px;bottom:76px}#btns .swap{right:10px;bottom:98px}
+#btns .start{right:3px;bottom:96px;width:78px;height:78px;font-size:17px;background:var(--paint);color:var(--ink);display:none}
+.inplane.dead #btns .start{display:block}.inplane #btns .jump,.flying #btns .swap,.inplane.dead #btns .swap,#hud:not(.flying) #btns .up,#hud:not(.flying) #btns .slow{display:none}
 .dlg{position:absolute;inset:0;display:grid;place-items:center;background:#1d1512b5;padding:14px;overflow:auto;z-index:9}
 .dlg>div{background:var(--paper);color:var(--ink);border-radius:12px;padding:clamp(18px,3vw,32px);width:min(660px,100%);display:grid;gap:16px;max-height:100%;overflow:auto}
 .dlg h2{font-size:clamp(28px,5vw,42px)}
@@ -111,15 +123,45 @@ input{font:600 17px Barlow,Arial,sans-serif;color:var(--ink);background:#fff;bor
 .jobs button:hover{background:var(--paint)}.jobs svg{width:38px}.jobs small{display:block;font-size:15px;font-weight:500}
 #crewjobl{margin-bottom:-10px}#crewjobs{grid-template-columns:repeat(3,minmax(0,1fr))}#crewjobs button{grid-template-columns:1fr;justify-items:center;text-align:center;gap:4px;padding:8px 4px}#crewjobs small{display:none}#crewjobs [aria-pressed=true]{background:var(--paint);border-color:var(--ink)}
 #mates small{display:block;font-size:13px;opacity:.85}
-#wares{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:8px}
-#wares button{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:center;text-align:left;background:#f1dcb4;box-shadow:none;padding:7px 12px;font-weight:600;line-height:1.2}
-#wares button:hover:enabled{background:var(--paint)}
-#wares svg{width:32px}#wares small{display:block;font-size:14px;font-weight:500}
+.wares{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:8px}
+.wares button{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:center;text-align:left;background:#f1dcb4;box-shadow:none;padding:7px 12px;font-weight:600;line-height:1.2}
+.wares button:hover:enabled{background:var(--paint)}
+.wares svg{width:32px}.wares small{display:block;font-size:14px;font-weight:500}
 @media(max-width:620px){.conds{display:none}#panel{gap:4px;padding:8px 8px 4px}#bag button{width:44px;height:44px}#body{bottom:76px}#gun{bottom:70px}#gun b{font-size:26px}#talk{bottom:285px}.inplane #talk{bottom:285px}#goal{font-size:15px;max-width:200px}#stick{bottom:132px}}
 @media(max-width:620px){#track{left:20px;right:124px;width:auto;transform:none}#where{white-space:normal;text-align:left;font-size:14px;line-height:1.25;right:-10px}#cash{top:78px}#goal{top:110px}.inplane #bag{top:150px;transform:none;display:grid;grid-template-columns:44px 44px}#alert{top:39%}#talk,.inplane #talk{top:66px;bottom:auto;left:auto;right:10px;transform:none;width:auto;max-width:235px;font-size:15px;padding:6px 10px 6px 6px}#talk svg{width:34px}.inplane #gun{top:160px;bottom:auto}.inplane #gname{display:none}.inplane #body{bottom:112px}#mates{top:200px;left:auto;right:12px;width:90px}}
 @media(max-width:620px){#hud:not(.inplane) #goal{top:142px}}
 @media(max-height:480px){#btns{grid-template-columns:repeat(3,62px);bottom:92px}#btns button{height:52px}#stick{bottom:92px}.inplane #bag{display:grid;grid-template-columns:44px 44px;top:100px;transform:none}#bag button{width:44px;height:44px}#panel svg{width:66px}#talk,.inplane #talk{top:66px;bottom:auto}#goal{max-width:180px}#gun b{font-size:24px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* phones and tablets */
+html{-webkit-text-size-adjust:100%}button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+body.playing{overscroll-behavior:none;-webkit-touch-callout:none}html:has(body.playing){overscroll-behavior:none;overflow:hidden}
+body.playing #hero{height:100dvh}
+#cross,#hurt,#mark,.mark{position:fixed}
+#hud{top:env(safe-area-inset-top);right:env(safe-area-inset-right);bottom:env(safe-area-inset-bottom);left:env(safe-area-inset-left)}
+.dlg{padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));overscroll-behavior:contain}
+.dlg>div{overscroll-behavior:contain}
+.touch #touch{pointer-events:none}.touch #btns{pointer-events:none}.touch #stick{pointer-events:auto}
+.touch #prompt{pointer-events:auto;cursor:pointer;background:var(--paint);color:var(--ink);text-shadow:none;font-size:17px;font-weight:700;padding:13px 22px;border-radius:26px;box-shadow:0 3px 10px #0007;z-index:2;max-width:70%;white-space:normal;text-align:center;touch-action:manipulation}
+.touch #alert{pointer-events:none}
+@media(max-width:620px){.touch #btns{bottom:138px;right:10px}.touch #stick{left:14px}.touch #prompt{top:46%}.touch .inplane:not(.flying) #body,.touch #hud.inplane:not(.flying) #body{bottom:290px}.pitch p{font-size:17px}#site{padding-bottom:max(26px,env(safe-area-inset-bottom))}nav{gap:4px 18px;font-size:16px}
+#crewjobs svg{width:30px}.dlg>div{padding:18px 16px;gap:13px}.top h2{font-size:26px}}
+@media(max-width:620px) and (min-height:481px){#panel .conds{display:grid;position:absolute;left:0;right:0;bottom:calc(100% + 5px);width:auto;padding:0;grid-template-columns:repeat(3,1fr);gap:8px;font-size:13px;text-shadow:0 1px 3px #000c}#panel .bar{height:8px}.touch .inplane #btns{bottom:146px}}
+@media(max-height:480px){.touch #btns{bottom:10px;right:10px}.touch #stick{bottom:16px;left:20px}
+.touch #cash{top:44px;left:12px;font-size:21px}.touch #body{top:78px;bottom:auto;left:12px;width:150px;font-size:14px}.touch #body .bar{height:11px}
+.touch #goal,.touch #hud:not(.inplane) #goal{top:120px;left:12px;max-width:170px;font-size:14px}.touch #gun{top:62px;bottom:auto;right:14px}.touch #gun b{font-size:24px}.touch #gname{font-size:14px}
+.touch #bag{bottom:8px}.touch .inplane #bag,.touch #hud.inplane #bag{top:84px;bottom:auto;left:12px;transform:none;display:grid;grid-template-columns:repeat(4,40px);gap:5px}.touch .inplane #bag button,.touch #hud.inplane #bag button{width:40px;height:40px}
+.touch #hud.inplane:not(.flying) #body{top:78px}.touch #hud.inplane:not(.flying) #bag{top:122px}
+.touch #talk,.touch .inplane #talk,.touch #hud.inplane #talk{top:64px;bottom:auto;left:50%;right:auto;transform:translateX(-50%);max-width:340px;width:max-content;font-size:14px;padding:5px 12px 5px 5px}.touch #talk svg{width:32px}
+.touch #alert{top:36%;font-size:20px;width:46%}.touch #prompt{top:auto;bottom:66px;padding:10px 18px}.touch .flying #prompt,.touch #hud.inplane #prompt{bottom:96px}
+.touch #panel{padding:6px 8px 3px;gap:4px}.touch #panel svg{width:62px}.touch .conds{display:none}
+.touch #mates{top:62px;left:auto;right:112px;width:92px;font-size:13px}
+#hero{min-height:0}#site{padding-top:8px;padding-bottom:14px}.pitch{gap:9px}.pitch h1{font-size:44px}.pitch p{font-size:16px}
+.dlg{padding-top:8px;padding-bottom:8px}.dlg>div{padding:14px 18px;gap:11px}.dlg h2{font-size:26px}
+#jobs{grid-template-columns:repeat(3,minmax(0,1fr))}#jobs button{grid-template-columns:1fr;gap:4px;align-content:start}#jobs svg{width:28px}#jobs small{font-size:13px}}
+@media(max-width:350px) and (min-height:481px){.touch #prompt{top:30%;left:68%;max-width:50%;padding:9px 12px;font-size:15px}.touch #hud:not(.inplane) #goal{max-width:112px;font-size:14px}}
+@media(max-height:480px) and (max-width:620px){.touch #bag{gap:3px}.touch #hud:not(.inplane) #bag button{width:35px;height:40px}.touch #panel svg{width:46px}.touch #btns .slow,.touch #btns .jump,.touch #btns .up{right:92px;width:60px;height:60px}.touch #stick{left:12px}.touch #cash{top:62px}.touch #hud.inplane #bag{top:94px}.touch #body,.touch #hud.inplane:not(.flying) #body{top:92px}.touch #hud.inplane:not(.flying) #bag{top:130px;grid-template-columns:repeat(8,30px)}.touch #hud.inplane:not(.flying) #bag button{width:30px;height:36px}.touch #hud:not(.inplane) #goal{top:130px}.touch #talk,.touch #hud.inplane #talk{left:200px;transform:none;max-width:250px}}
+@media(min-height:481px) and (min-width:621px){.touch #hud.inplane #bag{top:135px;transform:none;display:grid;grid-template-columns:repeat(2,52px)}.touch #hud.inplane #gun{bottom:325px}.touch #hud.inplane:not(.flying) #body{bottom:290px}}
+@media(max-height:480px) and (min-width:760px){.touch .conds{display:grid;width:92px;gap:3px;font-size:12px}.touch .conds .bar{height:7px}}
 </style>
 </head>
 <body>
@@ -130,12 +172,12 @@ input{font:600 17px Barlow,Arial,sans-serif;color:var(--ink);background:#fff;bor
     <div class="pitch">
       <h1>Rustbird '63</h1>
       <p>Your country is at war. The safe city is 156 km away. All you have is Grandpa's 1963 plane, and it can barely run.</p>
-      <div class="row"><button id="play" disabled>Loading the plane…</button><button id="friends" class="alt">Play with friends</button><button id="cont" class="alt" hidden>Continue</button></div>
+      <div class="row"><button id="play" disabled>Loading the plane…</button><button id="friends" class="alt">Play with friends</button></div>
     </div>
   </div>
   <div id="hud" hidden>
     <div id="hurt"></div>
-    <div id="mark"></div>
+    <div id="mark"></div><div id="mark2" class="mark"></div>
     <div id="cross"></div>
     <div id="track"><i></i><i id="burn"></i><span id="dots"></span>
       <svg id="me" viewBox="0 0 28 28"><path d="M2 12h8L8 3h4l6 9h6q3 2 0 4h-6l-6 9H8l2-9H4L2 20H0z" fill="#f5c543" stroke="#1d1512" stroke-width="1.5"/></svg>
@@ -150,14 +192,14 @@ input{font:600 17px Barlow,Arial,sans-serif;color:var(--ink);background:#fff;bor
     <div id="panel"></div>
     <div id="touch" hidden><div id="stick"><i></i></div><div id="btns"></div></div>
   </div>
-  <div id="shop" class="dlg" hidden><div><h2>Trading post</h2><p id="purse"></p><div class="row"><button id="sell">Sell valuables</button><button id="leave" class="alt">Leave shop</button></div><div id="wares"></div></div></div>
+  <div id="shop" class="dlg" hidden><div><div class="top"><h2 id="shopn">Trading post</h2><button id="leave" class="alt">Leave</button></div><p id="purse"></p><h3>Sell from your bag</h3><div id="mine" class="wares"></div><button id="sell">Sell valuables</button><h3>Buy</h3><div id="wares" class="wares"></div></div></div>
   <div id="crew" class="dlg" hidden><div><h2>Play with friends</h2>
     <p>Up to four of you share Grandpa's plane. Whoever starts the crew flies. Everyone else rides the wings and shoots.</p>
     <label for="nick">Your name</label><input id="nick" maxlength="14" autocomplete="off" placeholder="Pilot">
     <b id="crewjobl">Your class</b><div id="crewjobs" class="jobs" role="group" aria-labelledby="crewjobl"></div>
     <div id="codebox" class="row" hidden><input id="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Crew code" aria-label="Crew code"><button id="joincode">Join</button></div>
     <p id="crewnote" role="status"></p><div id="crews"></div>
-    <div class="row"><button id="newcrew">Start a crew</button><button id="oldcrew" hidden></button><button id="crewx" class="alt">Back</button><claude-share></claude-share></div></div></div>
+    <div class="row"><button id="newcrew">Start a crew</button><button id="crewx" class="alt">Back</button><claude-share></claude-share></div></div></div>
   <div id="over" class="dlg" hidden><div><h2 id="ot"></h2><p id="op"></p><div class="row" id="ob"></div></div></div>
   <div id="job" class="dlg" hidden><div><h2>Pick your class</h2><p id="savings"></p><div id="jobs" class="jobs"></div><div class="row"><button id="jobx" class="alt">Back</button></div></div></div>
 </section>
@@ -165,6 +207,7 @@ input{font:600 17px Barlow,Arial,sans-serif;color:var(--ink);background:#fff;bor
 <section id="route" class="band"><div class="in">
   <h2>Six flights to safety</h2>
   <p style="margin-top:12px">The front line is moving up behind you. Land, grab what you need, and get back in the air before it arrives.</p>
+  <p style="margin-top:12px">Every flight also passes one small town you can stop at. Willow Creek, Copper Gulch and Old Frostwick are abandoned: search the houses, find the safe, and watch for raiders. Millbrook, Emberton and Fairview still have people and a store that buys and sells.</p>
   <ol class="stops" id="stops"></ol>
 </div></section>
 <section id="plane" class="band"><div class="in">
@@ -182,7 +225,7 @@ input{font:600 17px Barlow,Arial,sans-serif;color:var(--ink);background:#fff;bor
     <div><h3>Mechanic</h3><p>Gets 50% more from every fuel can and repair, fixes the plane in mid-air, and starts the engine in fewer pulls.</p></div>
     <div><h3>Gunner</h3><p>Hits 25% harder, shoots faster and starts with extra ammo. When a gunner flies, Grandpa hits harder too.</p></div>
     <div><h3>Medic</h3><p>Heals slowly all the time, gets more from bandages, and helps downed friends back up right away.</p></div>
-    <div><h3>Money stays with you</h3><p>What's in your purse when a run ends comes along to the next one. In a crew, friends keep what you earned together.</p></div>
+    <div><h3>Money stays with you</h3><p>What's in your purse when a run ends comes along to the next one. The run itself is never saved, so if you go down you start again at the farm.</p></div>
   </div>
 </div></section>
 <section id="crewinfo" class="band" style="background:#3f6f8c"><div class="in">
@@ -190,7 +233,7 @@ input{font:600 17px Barlow,Arial,sans-serif;color:var(--ink);background:#fff;bor
   <div class="quirks">
     <div><h3>One plane, four players</h3><p>The host flies. Friends ride on the wings and shoot down fighters with their own guns.</p></div>
     <div><h3>Split up on the ground</h3><p>Everyone loots, fights and carries their own bag. Money goes into one shared purse.</p></div>
-    <div><h3>Nobody is out for long</h3><p>If you go down, you're back up in 10 seconds. If the whole crew goes down, you all restart from the last airfield.</p></div>
+    <div><h3>Nobody is out for long</h3><p>If you go down, you're back up in 10 seconds. If the whole crew goes down, you all start over from Grandpa's farm.</p></div>
     <div><h3>How to join</h3><p id="howjoin">Friends open this same page, press "Play with friends" and pick your crew. They need to be signed in to Claude and invited to the page.</p></div>
   </div>
 </div></section>
@@ -207,16 +250,16 @@ input{font:600 17px Barlow,Arial,sans-serif;color:var(--ink);background:#fff;bor
     <div><h3>On foot</h3><dl>
       <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Walk. Hold Shift to run, Space to jump</dd>
       <dt><kbd>Mouse</kbd></dt><dd>Look and shoot. Arrow keys also turn you</dd>
-      <dt><kbd>E</kbd></dt><dd>Pick up, trade, board the plane</dd>
+      <dt><kbd>E</kbd></dt><dd>Pick up, trade, talk, board the plane</dd>
       <dt><kbd>1</kbd>–<kbd>8</kbd></dt><dd>Use an item in your bag</dd>
-      <dt><kbd>Q</kbd><kbd>G</kbd></dt><dd>Swap weapon, drop last item</dd>
+      <dt><kbd>Q</kbd><kbd>G</kbd></dt><dd>Swap weapon, drop last item (or hold a bag item)</dd>
       <dt><kbd>P</kbd><kbd>M</kbd></dt><dd>Pause, sound</dd></dl></div>
   </div>
-  <p style="margin-top:28px">On a phone or tablet, a thumbstick and buttons appear on screen.</p>
+  <p style="margin-top:28px">On a phone or tablet, put your left thumb anywhere on the left to move, and push it far to run. Drag on the right to look around. Keep a finger on Fire and drag to aim. Tap the yellow button to pick up, trade or climb in. Tap an item to use it, or hold it to drop it. Turning the phone sideways gives you a wider view.</p>
 </div></section>
 <footer>Rustbird '63 is a fan-made game inspired by Dead Rails. It is not connected to Roblox. The country and the war are made up.</footer>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="p2p.js?v=3"></script>
-<script src="game.js?v=3"></script>
+<script src="p2p.js?v=4"></script>
+<script src="game.js?v=4"></script>
 </body>
 </html>
