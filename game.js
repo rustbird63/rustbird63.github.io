@@ -6,7 +6,9 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-let rng = Math.random, worldSeed = 1963, net = null, fid = 1, jid = 1; // airfields are built from a seed, so every player gets the same ones
+// ten maps. The game picks one for every run, and crews always share the host's
+const SEEDS = [1963, 4127, 7741, 10859, 23011, 35353, 48611, 59009, 71993, 86028];
+let map = Math.floor(Math.random() * 10), nextMap = map, rng = Math.random, worldSeed = SEEDS[map], net = null, fid = 1, jid = 1; // airfields are built from a seed, so every player gets the same ones
 const seeded = a => () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const R = (a = 1, b) => b === undefined ? rng() * a : a + rng() * (b - a);
 const pick = a => a[Math.floor(rng() * a.length)];
@@ -29,8 +31,19 @@ const TOWNS = [
   { name: 'Emberton', p: 3.27, x: -90, kind: 'town' }, { name: 'Old Frostwick', p: 4.75, x: 100, kind: 'ghost' }, { name: 'Fairview', p: 5.27, x: -80, kind: 'town' }
 ].map((f, k) => ({ ...f, i: LAST + 1 + k, b: Math.min(5, Math.round(f.p)), hw: 11, hl: 180, z: -f.p * LEG }));
 const SITES = [...FIELDS, ...TOWNS], siteAt = z => SITES.reduce((a, f) => Math.abs(f.z - z) < Math.abs(a.z - z) ? f : a), inTown = (x, z, w = 120, l = 270) => TOWNS.some(f => Math.abs(x - f.x) < w && Math.abs(z - f.z) < l);
+let hilly = 1, dips = .36, off = 0;
+function layTowns() { // each map has its own town spots and its own hills
+  const r = seeded(SEEDS[map]); off = map * 31;
+  TOWNS.forEach((t, k) => {
+    t.p0 = t.p0 || t.p; t.x0 = t.x0 || t.x; const a = r(), b = r(), c = r();
+    if (map) { t.p = Math.floor(t.p0) + (k ? (a < .5 ? .27 : .75) : .42 + a * .16); t.x = (b < .5 ? -1 : 1) * (60 + c * 60); } else { t.p = t.p0; t.x = t.x0; }
+    t.z = -t.p * LEG; t.b = Math.min(5, Math.round(t.p));
+  });
+  hilly = map ? .8 + r() * .5 : 1; dips = map ? .32 + r() * .12 : .36;
+  $('dots').innerHTML = FIELDS.map(f => `<u style="left:${f.i / LAST * 100}%"></u>`).join('') + TOWNS.map(f => `<s style="left:${f.p / LAST * 100}%"></s>`).join('');
+}
 $('stops').innerHTML = FIELDS.map(f => `<li style="--c:${f.c}"><b>${f.name}</b><span>${f.d}</span></li>`).join('');
-$('dots').innerHTML = FIELDS.map(f => `<u style="left:${f.i / LAST * 100}%"></u>`).join('') + TOWNS.map(f => `<s style="left:${f.p / LAST * 100}%"></s>`).join('');
+layTowns();
 
 /* ---------- items ---------- */
 const svg = s => `<svg viewBox="0 0 32 32">${s}</svg>`;
@@ -236,18 +249,23 @@ const CELL = 50, NX = 41, Z0 = 1500, NZ = Math.round((Z0 + END + 1500) / CELL) +
 const bio = z => clamp(-z / LEG, 0, LAST);
 function raw(x, z) {
   const ax = Math.abs(x) / 1000, b = bio(z);
-  let h = (noise(x / 270 + 9, z / 270) * .7 + noise(x / 95, z / 95 + 5) * .3 - .36) * 62;
+  let h = (noise(x / 270 + 9 + off, z / 270) * .7 + noise(x / 95 + off, z / 95 + 5) * .3 - dips) * 62 * hilly;
   if (Math.round(b) === 2) h = lerp(h, Math.round(h / 14) * 14 + 4, .8) * 1.25;
-  h += smooth(.42, 1, ax) * (110 + 190 * noise(x / 170, z / 210 + 40));
+  h += smooth(.42, 1, ax) * (110 + 190 * noise(x / 170 + off, z / 210 + 40));
   for (const f of FIELDS) {
     const w = f.kind === 'city' ? 330 : 170, k = Math.max(smooth(w, w + 170, Math.abs(x - f.x)), smooth(330, 520, Math.abs(z - f.z)));
     h *= k;
   }
-  for (const f of TOWNS) h *= Math.max(smooth(88, 190, Math.abs(x - f.x)), smooth(200, 330, Math.abs(z - f.z)));
+  for (const f of TOWNS) h *= Math.max(smooth(88, 190, Math.abs(x - f.x)), smooth(map ? 240 : 200, map ? 370 : 330, Math.abs(z - f.z)));
+  if (map) for (const f of SITES) { // no hills in the way when you come in to land
+    const dz = Math.abs(z - f.z), dx = Math.abs(x - f.x); if (dz > 1000 || dx > 260) continue;
+    h = Math.min(h, Math.max(0, dz - f.hl - 80) * .05 + (smooth(70, 260, dx) + smooth(650, 1000, dz)) * 300);
+  }
   return h;
 }
 const H = new Float32Array(NX * NZ);
-for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) H[j * NX + i] = raw(i * CELL - 1000, Z0 - j * CELL);
+const shape = () => { for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) H[j * NX + i] = raw(i * CELL - 1000, Z0 - j * CELL); };
+shape();
 function ground(x, z) {
   const u = clamp((x + 1000) / CELL, 0, NX - 1.001), v = clamp((Z0 - z) / CELL, 0, NZ - 1.001), i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j;
   const a = H[j * NX + i], b = H[j * NX + i + 1], c = H[(j + 1) * NX + i], d = H[(j + 1) * NX + i + 1];
@@ -293,11 +311,14 @@ const trunkG = [strip(bake([at(limb(.55, .3, 6.5), 0, 0, 0, 0), at(limb(.22, .1,
 const leafM = {}, leafMat = (t, c) => leafM[c] || (leafM[c] = new THREE.MeshLambertMaterial({ map: t, color: c, alphaTest: .42 })), leafD = {}, leafDepth = t => leafD[t.uuid] || (leafD[t.uuid] = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: t, alphaTest: .42 }));
 const M4 = new THREE.Matrix4(), Q4 = new THREE.Quaternion(), UP = V(0, 1, 0);
 const hAt = (i, j) => H[clamp(j, 0, NZ - 1) * NX + clamp(i, 0, NX - 1)];
+function growLand() {
+for (const s of slices) { world.remove(s.g); s.g.children.forEach(m => { if (m.isInstancedMesh) m.dispose(); else m.geometry.dispose(); }); }
+slices.length = trees.length = 0;
 for (let s = 0; s < NZ - 1; s += 10) {
   const pos = [], nor = [], col = [], lush = [], ix = [], c = new THREE.Color(), e = Math.min(s + 10, NZ - 1), nn = V(0, 0, 0);
   for (let j = s; j <= e; j++) for (let i = 0; i < NX; i++) {
     const x = i * CELL - 1000, z = Z0 - j * CELL, y = hAt(i, j), b = Math.round(clamp(bio(z) + (hash(i, j) - .5) * .12, 0, LAST));
-    c.copy(LAND[b]).lerp(ALT[b], noise(x / 210 + 7, z / 210) > .52 ? .8 : hash(i, j) * .25);
+    c.copy(LAND[b]).lerp(ALT[b], noise(x / 210 + 7 + off, z / 210) > .52 ? .8 : hash(i, j) * .25);
     if (y > 75) c.lerp(ROCK, smooth(75, 120, y)); if (y > 190) c.lerp(SNOW, smooth(190, 230, y)); if (y < WATER + 4) c.lerp(SAND, .8);
     pos.push(x, y, z); nn.set(hAt(i - 1, j) - hAt(i + 1, j), 2 * CELL, hAt(i, j + 1) - hAt(i, j - 1)).normalize(); nor.push(nn.x, nn.y, nn.z); col.push(c.r, c.g, c.b); lush.push([1, .9, .1, .15, 0, 1, 1][b] * (1 - smooth(75, 120, y)));
     if (j < e && i < NX - 1) { const a = (j - s) * NX + i; ix.push(a, a + 1, a + NX, a + NX + 1, a + NX, a + 1); }
@@ -310,7 +331,7 @@ for (let s = 0; s < NZ - 1; s += 10) {
   // trees, cacti and burnt trunks
   const spots = [];
   for (let k = 0; k < [70, 170, 45, 80, 120, 80, 60][b]; k++) {
-    const x = (hash(k, s) - .5) * 1300, z = Z0 - s * CELL - hash(k + 50, s) * 500, y = ground(x, z);
+    const x = (hash(k + off * 10, s) - .5) * 1300, z = Z0 - s * CELL - hash(k + 50 + off * 10, s) * 500, y = ground(x, z);
     if (y < WATER + 3 || y > 110 || FIELDS.some(f => Math.abs(x - f.x) < (f.kind === 'city' ? 460 : 155) && Math.abs(z - f.z) < 480) || inTown(x, z, 85, 300)) continue;
     spots.push([x, y, z, .8 + hash(k, s + 7) * .8]);
   }
@@ -328,6 +349,8 @@ for (let s = 0; s < NZ - 1; s += 10) {
   }
 }
 trees.sort((a, b) => b.z - a.z);
+}
+growLand();
 const waterM = new THREE.MeshStandardMaterial({ color: 0x3d6f7c, roughness: .16, metalness: .15 }), clock = { value: 0 };
 waterM.extensions = { derivatives: true };
 waterM.onBeforeCompile = s => { s.uniforms.rt = { value: surface('dirt') }; s.uniforms.tm = clock; s.vertexShader = 'varying vec3 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=position;'); s.fragmentShader = 'uniform sampler2D rt;uniform float tm;varying vec3 vW;\n' + PERT + s.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nfloat wh=texture2D(rt,vW.xy/19.+tm*.012).a+texture2D(rt,vW.yx/11.-tm*.017).a;normal=pert(-vViewPosition,normal,vec2(dFdx(wh),dFdy(wh))*.5);'); };
@@ -345,7 +368,7 @@ function growGrass() {
     const a = ci + i, d = cj + j, h1 = hash(a, d), x = (a + h1 - .5) * GS, z = (d + hash(d, a) - .5) * GS, k = Math.hypot(x - x0, z - z0) / (GN * GS / 2);
     if (k > 1 || hash(a + 9, d) > dense * (.45 + noise(x / 9, z / 9)) || Math.abs(x - f.x) < f.hw + (f.kind === 'town' ? 5 : 1.5) && Math.abs(z - f.z) < f.hl + 2 || (f.pads || []).some(p => Math.abs(x - p[0]) < p[2] && Math.abs(z - p[1]) < p[3])) continue;
     const y = ground(x, z); if (y < WATER + 2 || f.kind === 'city' && Math.abs(z - f.z) < 330 && Math.abs(x - f.x) > 60) continue; const s = (.32 + h1 * .4) * (1 - smooth(.7, 1, k));
-    turf.setMatrixAt(n, M4.compose(V(x, y - .04, z), Q4.setFromAxisAngle(UP, h1 * 6), V(s, s, s))); turf.setColorAt(n++, c.copy(base.copy(LAND[b]).lerp(ALT[b], noise(x / 210 + 7, z / 210) > .52 ? .8 : .12).lerp(dry, b > 1 && b < 5 ? .7 : 0)).multiplyScalar(.95 + hash(a, d + 5) * .45));
+    turf.setMatrixAt(n, M4.compose(V(x, y - .04, z), Q4.setFromAxisAngle(UP, h1 * 6), V(s, s, s))); turf.setColorAt(n++, c.copy(base.copy(LAND[b]).lerp(ALT[b], noise(x / 210 + 7 + off, z / 210) > .52 ? .8 : .12).lerp(dry, b > 1 && b < 5 ? .7 : 0)).multiplyScalar(.95 + hash(a, d + 5) * .45));
   }
   turf.count = n; turf.instanceMatrix.needsUpdate = true; if (turf.instanceColor) turf.instanceColor.needsUpdate = true;
 }
@@ -582,10 +605,19 @@ const flats = new Map(), flat = g => { let q = flats.get(g); if (!q) flats.set(g
 SITES.forEach(build);
 // flak guns and burning wrecks along the way
 const flakZones = [], fireM = [puffM({ color: 0xff8a3a, blending: THREE.AdditiveBlending }), puffM({ color: 0xffc060, blending: THREE.AdditiveBlending })];
+let wrecks = [];
+function growWrecks() {
+wrecks.forEach(g => scene.remove(g)); wrecks = []; flakZones.length = 0; rng = seeded(SEEDS[map] + 5);
 for (let i = 0; i < LAST; i++) {
-  const zz = -(i + .52) * LEG, g = new THREE.Group(); scene.add(g); if (i) flakZones.push({ z: zz, r: 330 + i * 25, g });
+  const zz = -(i + .52) * LEG, g = new THREE.Group(); scene.add(g); wrecks.push(g); if (i) flakZones.push({ z: zz, r: 330 + i * 25, g });
   if (i) for (let k = 0; k < 4; k++) { const x = R(-260, 260), z = zz + R(-150, 150), y = Math.max(ground(x, z), WATER); as(box(g, 5, 1.5, 5, x, y + .5, z, 0x5a5f48), tube, 5, 1.1, 5); box(g, 1.8, 1.6, 2, x, y + 1.7, z, 0x5a5f48); const b = as(box(g, .7, .7, 7, x, y + 4, z + 1.9, 0x2a2a2a), tube, .42, 7, .42); b.rotation.x = .77; for (let q = 0; q < 9; q++) { const a = q * .7; const m = box(g, 2.2, 1.2, .9, x + Math.cos(a) * 3.4, y + .5, z + Math.sin(a) * 3.4, 0xb5a27a); m.rotation.y = Math.PI / 2 - a; } }
   for (let k = 0; k < 3; k++) { let x = R(-420, 420); const z = -(i + R(.25, .8)) * LEG; if (inTown(x, z, 130, 260)) x += x > 0 ? 260 : -260; const y = Math.max(ground(x, z), WATER); for (let q = 0; q < 12; q++) { const m = new THREE.Sprite(smokeMat(q)); const s = 14 + q * 5; m.scale.set(s, s, 1); m.position.set(x + q * q * .5, y + 4 + q * 10, z + Math.sin(q) * 4); g.add(m); } as(box(g, 6, 4, 7, x, y + .8, z, 0x2b2522), ball, 5, 3, 9); const wr = box(g, 9, .25, 2, x + 2, y + 1.6, z + 1, 0x3d4247); wr.rotation.set(.2, .5, .35); for (let q = 0; q < 4; q++) { const m = new THREE.Sprite(fireM[q % 2]); m.scale.set(7 - q, 8 - q, 1); m.position.set(x + (q % 2 - .5) * 2, y + 2 + q * 1.8, z); g.add(m); } }
+}
+rng = Math.random;
+}
+growWrecks();
+function useMap(n) { // the airfields are built after this, by whoever starts the run
+  worldSeed = SEEDS[n]; if (n === map) return; map = n; layTowns(); shape(); growLand(); growWrecks();
 }
 function smokeMat(q) { const k = 'smoke' + q % 6; return mats[k] || (mats[k] = puffM({ color: 0x4a423e, opacity: .62 })); }
 // green landing smoke at the next field, wall of fire at the front
@@ -788,14 +820,14 @@ const unlockSoon = () => { $('prompt').textContent = ''; near = null; };
 function begin(from, menuNext) {
   audio(); S = from ? { ...fresh(), ...JSON.parse(JSON.stringify(from)) } : { ...fresh(), money: purse() };
   S.job = !net && from && JOBS[from.job] ? from.job : job; if (!from) kit();
-  worldSeed = Math.floor(Math.random() * 1e9); if (net) { net.run++; net.dead = ''; }
-  const f = FIELDS[S.at]; SITES.forEach(q => q.i !== LAST && q.z <= f.z && build(q));
+  useMap(nextMap); nextMap = (map + 1 + Math.floor(Math.random() * 9)) % 10; if (net) { net.run++; net.dead = ''; }
+  const f = FIELDS[S.at]; SITES.forEach(q => q.i !== LAST && build(q));
   S.hp = Math.max(S.hp, 60); S.hull = Math.max(S.hull, 30); S.front = Math.max(S.front, f.z + 1300);
   Object.assign(P, { x: f.x, y: ground(f.x, f.z + 170) + 1.9, z: f.z + 170, yaw: 0, pitch: 0, roll: 0, v: 0, thr: 0, on: false, heat: 20, ground: true, air: 0, taps: 0 });
   Object.assign(ME, { x: f.x + 13, y: 0, z: f.z + 177, yaw: .85, pitch: -.03, vy: 0, inv: 0 });
   clearAir(); tips = {}; jetT = 26; raidT = 20; ME.shots = 0; plane.visible = true; flakZones.forEach(z => { z.said = 0; }); quitDone = S.at > 0; hurt = shake = 0;
   gramps.position.set(f.x + 5.5, 0, f.z + 168); gramps.rotation.y = -2.4;
-  openGame(); setMode('foot'); drawBag(); drawGun(); fit(); if (!menuNext) lock(); $('alert').textContent = '';
+  openGame(); setMode('foot'); drawBag(); drawGun(); fit(); if (!menuNext) lock(); alertMsg(`Seed ${map + 1} of 10`, false, 4);
   say(S.at ? "Back on our feet. Let's get her fueled up." : "There's the front line, kid. Grab those fuel cans. This old bird's our only way out.", 8);
 }
 function openGame() { if (touch && !document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); document.body.classList.add('playing'); scrollTo(0, 0); $('hud').hidden = false; $('over').hidden = $('shop').hidden = $('crew').hidden = $('job').hidden = true; idle(); paused = false; }
@@ -1153,8 +1185,8 @@ function follow(h, dt) {
   if ((mode === 'foot' || mode === 'down') && w.m === 'fly' && !P.ground && Math.hypot(P.x - ME.x, P.z - ME.z) > 120) { S.hp = Math.max(S.hp, 40); ride(); alertMsg('You grabbed on just in time!'); }
 }
 function board(w) { // a new run, or joining one
-  worldSeed = num(w.s, 1); const at = clamp(num(w.S[0]), 0, LAST); S = { ...fresh(), at, money: 0, job }; kit();
-  SITES.forEach(q => q.i !== LAST && q.z <= FIELDS[at].z && build(q)); clearAir(); net.hm = ''; hurt = shake = 0; tips = { can: 0 };
+  useMap(Math.max(0, SEEDS.indexOf(w.s))); nextMap = (map + 1 + Math.floor(Math.random() * 9)) % 10; const at = clamp(num(w.S[0]), 0, LAST); S = { ...fresh(), at, money: 0, job }; kit();
+  SITES.forEach(q => q.i !== LAST && build(q)); clearAir(); net.hm = ''; hurt = shake = 0; tips = { can: 0 };
   [P.x, P.y, P.z, P.yaw, P.pitch, P.roll] = w.P.map(v => num(v)); plane.visible = true;
   const side = net.me > net.host ? 5 : 8; Object.assign(ME, { x: P.x + side + 5, z: P.z + 7 + side / 2, yaw: .85, pitch: -.03, vy: 0, shots: 0 }); ME.y = ground(ME.x, ME.z);
   openGame(); setMode('foot'); drawBag(); drawGun(); fit(); lock(); if (w.m === 'fly' && !w.P[10]) ride(); say('Hop on a wing and hold tight, kid. Shoot anything that shoots at us!', 7);
@@ -1298,5 +1330,5 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) bankN
 $('play').onclick = () => pickJob(() => begin()); $('mute').onclick = () => { mute(); $('mute').blur(); }; $('pauseb').onclick = () => { if (!paused) pause(); };
 $('play').disabled = false; $('play').textContent = 'Play'; menu(); requestAnimationFrame(loop);
 drawJobs();
-window.rustbird = { cam, opt, get gain() { return master && master.gain.value; }, get calls() { return gl.info.render.calls; }, get bank() { return bank; }, get S() { return S; }, P, ME, K, T, FIELDS, SITES, tick, act, get mode() { return mode; }, get net() { return net; }, get avatars() { return avatars; }, startCrew, joinCrew, get lobby() { return lobby; }, get jets() { return jets; }, get near() { return near; }, draw: () => gl.render(scene, cam) };
+window.rustbird = { get map() { return map; }, set nextMap(n) { nextMap = n; }, trees, ground, wreckCount: () => scene.children.length, cam, opt, get gain() { return master && master.gain.value; }, get calls() { return gl.info.render.calls; }, get bank() { return bank; }, get S() { return S; }, P, ME, K, T, FIELDS, SITES, tick, act, get mode() { return mode; }, get net() { return net; }, get avatars() { return avatars; }, startCrew, joinCrew, get lobby() { return lobby; }, get jets() { return jets; }, get near() { return near; }, draw: () => gl.render(scene, cam) };
 }
