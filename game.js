@@ -1,7 +1,8 @@
-{
+(() => { // a function, not a bare block: Safari loses track of names in a block
 'use strict';
 const $ = id => document.getElementById(id);
-const touch = matchMedia('(pointer:coarse)').matches; document.body.classList.toggle('touch', touch);
+const ipad = /iPad/.test(navigator.userAgent) || /Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
+const touch = ipad || matchMedia('(pointer:coarse)').matches; document.body.classList.toggle('touch', touch);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -235,8 +236,10 @@ function bake(list) { // many shapes into one, each keeping its own colour
 const solid = (p, k, list) => { const m = new THREE.Mesh(Array.isArray(list) ? bake(list) : list, vmat(k)); m.castShadow = m.receiveShadow = true; p.add(m); return m; };
 function paint(w, h, fn) { const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t; }
 const blob = (g, x, y, r, a, c = '255,255,255') => { const q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, `rgba(${c},${a})`); q.addColorStop(.5, `rgba(${c},${a * .45})`); q.addColorStop(1, `rgba(${c},0)`); g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2); };
-const puffT = [0, 1, 2].map(() => paint(128, 128, g => { for (let i = 0; i < 26; i++) { const a = R(6.28), d = R(34); const l = Math.round(R(165, 255)); blob(g, 64 + Math.cos(a) * d, 64 + Math.sin(a) * d, R(12, 28), .5, `${l},${l},${l}`); } }));
-const cloudT = [0, 1, 2].map(() => paint(512, 256, g => { for (let i = 0; i < 150; i++) { const x = 256 + (R() + R() - 1) * 190, k = 1 - Math.abs(x - 256) / 230, y = 178 - R(110) * k; const l = Math.round(lerp(175, 255, clamp((190 - y) / 90 + R(-.15, .15), 0, 1))); blob(g, x, y, R(18, 46) * (.5 + k * .6), .34, `${l},${l},${Math.min(255, l + 6)}`); } }));
+// Safari garbles the colour of nearly clear pixels when it copies a canvas, so hand smoke and clouds over as plain numbers
+const rawTex = t => { const c = t.image, w = c.width, h = c.height, s = c.getContext('2d').getImageData(0, 0, w, h).data, d = new Uint8Array(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4, o = ((h - 1 - y) * w + x) * 4, a = s[i + 3]; d[o] = d[o + 1] = d[o + 2] = a < 24 ? 235 : s[i]; d[o + 3] = a; } const q = new THREE.DataTexture(d, w, h, THREE.RGBAFormat); q.magFilter = THREE.LinearFilter; q.minFilter = THREE.LinearMipmapLinearFilter; q.generateMipmaps = true; q.needsUpdate = true; return q; };
+const puffT = [0, 1, 2].map(() => rawTex(paint(128, 128, g => { for (let i = 0; i < 26; i++) { const a = R(6.28), d = R(34); const l = Math.round(R(165, 255)); blob(g, 64 + Math.cos(a) * d, 64 + Math.sin(a) * d, R(12, 28), .5, `${l},${l},${l}`); } })));
+const cloudT = [0, 1, 2].map(() => rawTex(paint(512, 256, g => { for (let i = 0; i < 150; i++) { const x = 256 + (R() + R() - 1) * 190, k = 1 - Math.abs(x - 256) / 230, y = 178 - R(110) * k; const l = Math.round(lerp(175, 255, clamp((190 - y) / 90 + R(-.15, .15), 0, 1))); blob(g, x, y, R(18, 46) * (.5 + k * .6), .34, `${l},${l},${Math.min(255, l + 6)}`); } })));
 const puffM = (o = {}) => new THREE.SpriteMaterial({ map: puffT[Math.floor(R(3))], transparent: true, depthWrite: false, rotation: R(6), ...o });
 
 /* ---------- terrain ---------- */
@@ -830,7 +833,7 @@ function begin(from, menuNext) {
   openGame(); setMode('foot'); drawBag(); drawGun(); fit(); if (!menuNext) lock(); alertMsg(`Seed ${map + 1} of 10`, false, 4);
   say(S.at ? "Back on our feet. Let's get her fueled up." : "There's the front line, kid. Grab those fuel cans. This old bird's our only way out.", 8);
 }
-function openGame() { if (touch && !document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); document.body.classList.add('playing'); scrollTo(0, 0); $('hud').hidden = false; $('over').hidden = $('shop').hidden = $('crew').hidden = $('job').hidden = true; idle(); paused = false; }
+function openGame() { if (touch && !ipad && !document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); document.body.classList.add('playing'); scrollTo(0, 0); $('hud').hidden = false; $('over').hidden = $('shop').hidden = $('crew').hidden = $('job').hidden = true; idle(); paused = false; }
 function clearAir() { for (const l of [jets, shots, flak]) l.forEach(o => scene.remove(o.m)); jets = []; shots = []; flak = []; }
 function setMode(m) { mode = m; const up = m === 'fly' || m === 'ride'; hands.visible = looking(); $('hud').classList.toggle('inplane', up); $('panel').hidden = !up; $('cross').hidden = !looking(); $('body').hidden = m === 'fly'; K.Fire = false; }
 let manned = true;
@@ -1331,4 +1334,4 @@ $('play').onclick = () => pickJob(() => begin()); $('mute').onclick = () => { mu
 $('play').disabled = false; $('play').textContent = 'Play'; menu(); requestAnimationFrame(loop);
 drawJobs();
 window.rustbird = { get map() { return map; }, set nextMap(n) { nextMap = n; }, trees, ground, wreckCount: () => scene.children.length, cam, opt, get gain() { return master && master.gain.value; }, get calls() { return gl.info.render.calls; }, get bank() { return bank; }, get S() { return S; }, P, ME, K, T, FIELDS, SITES, tick, act, get mode() { return mode; }, get net() { return net; }, get avatars() { return avatars; }, startCrew, joinCrew, get lobby() { return lobby; }, get jets() { return jets; }, get near() { return near; }, draw: () => gl.render(scene, cam) };
-}
+})();

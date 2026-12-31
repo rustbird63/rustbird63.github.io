@@ -25,7 +25,7 @@ button:disabled{opacity:.45;cursor:default}
 [hidden]{display:none!important}
 .band{padding:clamp(40px,6vw,84px) max(5vw,16px)}.in{max-width:1240px;margin:auto}
 
-#hero{position:relative;height:100svh;min-height:560px;overflow:hidden}
+#hero{position:relative;height:100vh;height:100svh;min-height:560px;overflow:hidden}
 #stage{position:absolute;inset:0;background:linear-gradient(#35405e,#f0804a)}
 #stage canvas{display:block;width:100%;height:100%;touch-action:none}
 #site{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:20px max(5vw,16px) 34px;pointer-events:none}
@@ -137,7 +137,7 @@ input{font:600 17px Barlow,Arial,sans-serif;color:var(--ink);background:#fff;bor
 /* phones and tablets */
 html{-webkit-text-size-adjust:100%}button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 body.playing{overscroll-behavior:none;-webkit-touch-callout:none}html:has(body.playing){overscroll-behavior:none;overflow:hidden}
-body.playing #hero{height:100dvh}
+body.playing #hero{height:100vh;height:100dvh}
 #cross,#hurt,#mark,.mark{position:fixed}
 #hud{top:env(safe-area-inset-top);right:env(safe-area-inset-right);bottom:env(safe-area-inset-bottom);left:env(safe-area-inset-left)}
 .dlg{padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));overscroll-behavior:contain}
@@ -160,6 +160,8 @@ body.playing #hero{height:100dvh}
 #hero{min-height:0}#site{padding-top:8px;padding-bottom:14px}.pitch{gap:9px}.pitch h1{font-size:44px}.pitch p{font-size:16px}
 .dlg{padding-top:8px;padding-bottom:8px}.dlg>div{padding:14px 18px;gap:11px}.dlg h2{font-size:26px}
 #jobs{grid-template-columns:repeat(3,minmax(0,1fr))}#jobs button{grid-template-columns:1fr;gap:4px;align-content:start}#jobs svg{width:28px}#jobs small{font-size:13px}}
+@media(min-width:700px) and (min-height:600px){.touch #hud:not(.inplane) #talk{max-width:350px;bottom:70px}.touch #stick{bottom:178px}}
+@media(min-width:621px) and (max-width:900px) and (min-height:600px){.touch #track{width:calc(100% - 300px)}.touch #hud:not(.inplane) #body{width:170px}.touch #hud:not(.inplane) #body .bar{width:auto}}
 @media(max-width:350px) and (min-height:481px){.touch #prompt{top:30%;left:68%;max-width:50%;padding:9px 12px;font-size:15px}.touch #hud:not(.inplane) #goal{max-width:112px;font-size:14px}}
 @media(max-height:480px) and (max-width:620px){.touch #bag{gap:3px}.touch #hud:not(.inplane) #bag button{width:35px;height:40px}.touch #panel svg{width:46px}.touch #btns .slow,.touch #btns .jump,.touch #btns .up{right:92px;width:60px;height:60px}.touch #stick{left:12px}.touch #cash{top:62px}.touch #hud.inplane #bag{top:94px}.touch #body,.touch #hud.inplane:not(.flying) #body{top:92px}.touch #hud.inplane:not(.flying) #bag{top:130px;grid-template-columns:repeat(8,30px)}.touch #hud.inplane:not(.flying) #bag button{width:30px;height:36px}.touch #hud:not(.inplane) #goal{top:130px}.touch #talk,.touch #hud.inplane #talk{left:200px;transform:none;max-width:250px}}
 @media(min-height:481px) and (min-width:621px){.touch #hud.inplane #bag{top:135px;transform:none;display:grid;grid-template-columns:repeat(2,52px)}.touch #hud.inplane #gun{bottom:325px}.touch #hud.inplane:not(.flying) #body{bottom:290px}}
@@ -265,7 +267,7 @@ body.playing #hero{height:100dvh}
 </div></section>
 <footer>Rustbird '63 is a fan-made game inspired by Dead Rails. It is not connected to Roblox. The country and the war are made up.</footer>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="p2p.js?v=8"></script>
-<script src="game.js?v=8"></script>
+<script src="p2p.js?v=9"></script>
+<script src="game.js?v=9"></script>
 </body>
 </html>
