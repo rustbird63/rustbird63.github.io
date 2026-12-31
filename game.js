@@ -127,7 +127,24 @@ let jets = [], shots = [], flak = [], raidT = 20, jetT = 30, flakT = 2, quitDone
 /* ---------- three ---------- */
 const scene = new THREE.Scene();
 let gl;
-try { gl = new THREE.WebGLRenderer({ antialias: true }); } catch (e) { $('play').textContent = 'This browser has no 3D support'; throw e; }
+{ // ask for the best 3D first, then simpler kinds, each on a fresh canvas
+  const why = [], tries = [[THREE.WebGLRenderer, { antialias: true }], [THREE.WebGLRenderer, { antialias: false }], [THREE.WebGL1Renderer, { antialias: false }]];
+  for (const [Kind, o] of tries) {
+    const canvas = document.createElement('canvas'); canvas.addEventListener('webglcontextcreationerror', e => { if (e.statusMessage) why.push(e.statusMessage); });
+    try { gl = new Kind({ canvas, ...o }); break; } catch (e) { why.push(e.message); }
+  }
+  let again = 9; try { again = +sessionStorage.getItem('rustbird-3d') || 0; sessionStorage.setItem('rustbird-3d', gl ? 0 : again + 1); } catch (e) {}
+  if (!gl) {
+    const off = !window.WebGLRenderingContext;
+    if (!off && again < 2) { $('play').textContent = 'Starting 3D, one moment…'; setTimeout(() => location.reload(), 1500); }
+    else {
+      $('play').textContent = '3D could not start'; $('friends').hidden = $('setb').hidden = true; $('no3d').hidden = false;
+      $('no3dwhy').textContent = off ? '3D graphics are switched off on this device. Lockdown Mode does this, and so can a school or parent setup.' : 'This device has 3D graphics but would not start them. Close your other tabs and apps, restart the device, then open this page again.';
+      const v = /(?:Version|CriOS|Chrome|Firefox)\/[\d.]+/.exec(navigator.userAgent); $('no3dcode').textContent = `Code: ${off ? 'off' : 'on'}, ${window.WebGL2RenderingContext ? 'gl2' : 'gl1'}, ${v ? v[0] : 'unknown browser'}, ${[...new Set(why)].join(' / ').slice(0, 140)}`;
+    }
+    throw new Error('3D could not start: ' + why.join(' / '));
+  }
+}
 gl.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.5 : 1.75));
 gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap;
 $('stage').append(gl.domElement);
