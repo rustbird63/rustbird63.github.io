@@ -129,11 +129,13 @@ const scene = new THREE.Scene();
 let gl;
 { // ask for the best 3D first, then simpler kinds, each on a fresh canvas
   const why = [], tries = [[THREE.WebGLRenderer, { antialias: true }], [THREE.WebGLRenderer, { antialias: false }], [THREE.WebGL1Renderer, { antialias: false }]];
-  for (const [Kind, o] of tries) {
+  const plain = new URLSearchParams(location.search).has('plain'); // add ?plain to the address to see the simple version
+  if (!plain) for (const [Kind, o] of tries) {
     const canvas = document.createElement('canvas'); canvas.addEventListener('webglcontextcreationerror', e => { if (e.statusMessage) why.push(e.statusMessage); });
     try { gl = new Kind({ canvas, ...o }); break; } catch (e) { why.push(e.message); }
   }
   let again = 9; try { again = +sessionStorage.getItem('rustbird-3d') || 0; sessionStorage.setItem('rustbird-3d', gl ? 0 : again + 1); } catch (e) {}
+  if (!gl && window.FlatRenderer && (again || plain || !window.WebGLRenderingContext)) try { gl = new FlatRenderer(); FlatRenderer.lighten(); } catch (e) { gl = null; why.push(e.message); } // no 3D here: draw it the plain way
   if (!gl) {
     const off = !window.WebGLRenderingContext;
     if (!off && again < 2) { $('play').textContent = 'Starting 3D, one moment…'; setTimeout(() => location.reload(), 1500); }
@@ -145,6 +147,7 @@ let gl;
     throw new Error('3D could not start: ' + why.join(' / '));
   }
 }
+const plainer = !!gl.flat;
 gl.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.5 : 1.75));
 gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap;
 $('stage').append(gl.domElement);
@@ -225,6 +228,7 @@ const vmat = k => mats['v' + k] || (mats['v' + k] = dressUp(new THREE.MeshStanda
 /* ---------- shapes ---------- */
 const cube = new THREE.BoxGeometry(1, 1, 1), tube = new THREE.CylinderGeometry(.5, .5, 1, 18), ball = new THREE.SphereGeometry(.5, 18, 14), rboxes = {};
 function rbox(w, h, d, r = Math.min(w, h, d) * .16) { // a box with softened edges
+  if (plainer) { const id = [w, h, d].map(v => v.toFixed(3)).join(); return rboxes[id] || (rboxes[id] = new THREE.BoxGeometry(w, h, d)); }
   const id = [w, h, d, r].map(v => v.toFixed(3)).join(); if (rboxes[id]) return rboxes[id];
   const g = new THREE.BoxGeometry(1, 1, 1, 3, 3, 3), p = g.attributes.position, n = g.attributes.normal, H = [w / 2, h / 2, d / 2], v = [0, 0, 0], o = [0, 0, 0];
   for (let i = 0; i < p.count; i++) {
@@ -239,6 +243,7 @@ function box(g, w, h, d, x, y, z, c, e, k) {
 }
 const as = (m, geo, w, h, d) => { m.geometry = geo; m.scale.set(w, h, d); return m; }; // swap a box for a round shape of the same size
 function loft(secs, n = 22) { // skin over a row of ovals: [z, y, half width, half height, squareness]
+  if (plainer) n = Math.max(8, Math.round(n * .4));
   const pos = [], ix = [];
   secs.forEach(([z, y, rx, ry, p = 2]) => { for (let i = 0; i < n; i++) { const a = i / n * 6.28319, c = Math.cos(a), s = Math.sin(a); pos.push(Math.sign(c) * Math.abs(c) ** (2 / p) * rx, y + Math.sign(s) * Math.abs(s) ** (2 / p) * ry, z); } });
   for (let k = 0; k < secs.length - 1; k++) for (let i = 0; i < n; i++) { const a = k * n + i, b = k * n + (i + 1) % n; ix.push(a, b, a + n, b, b + n, a + n); }
@@ -323,6 +328,11 @@ function cards(list) { // [centre, right, up, normal]; both sides share one norm
 }
 const leafG = cards(Array.from({ length: 24 }, (_, i) => { const y = 1 - (i + .5) / 12, a = i * 2.4, r = Math.sqrt(1 - y * y), d = V(Math.cos(a) * r, y, Math.sin(a) * r), c = d.clone().multiply(V(2.5, 2.1, 2.5)), t = V(R(-1, 1), R(-.5, .5), R(-1, 1)).normalize(), b = d.clone().multiplyScalar(.6).add(V(R(-1, 1), R(-1, 1), R(-1, 1))).normalize(), x = t.clone().cross(b).normalize(), s = R(1.5, 2.1); return [c, x.clone().multiplyScalar(s), x.clone().cross(b).normalize().multiplyScalar(s), d.clone().add(V(0, .35, 0)).normalize()]; }));
 const pineG = cards(Array.from({ length: 58 }, (_, i) => { const k = i / 58, y = -6.4 + k * 12, r = 3.7 * (1 - k) ** .85 + .35, a = i * 2.4, o = V(Math.cos(a), 0, Math.sin(a)), dn = o.clone().multiplyScalar(-r / 2).add(V(0, r * .2, 0)); return [V(o.x * r / 2, y, o.z * r / 2), V(-o.z, 0, o.x).multiplyScalar(r * .42), dn, o.clone().multiplyScalar(.7).add(V(0, .7, 0)).normalize()]; }));
+if (plainer) { // solid treetops instead of leaf pictures
+  const join = l => { const q = bake(l); q.deleteAttribute('color'); return q; };
+  leafG.copy(join([at(ball, 0, .2, 0, 0, { s: [6.4, 5, 6.2] }), at(ball, 1.6, -1, .8, 0, { s: [4.4, 3.6, 4.4] }), at(ball, -1.5, -.7, -.9, 0, { s: [4.6, 3.8, 4.4] })]));
+  pineG.copy(join([at(new THREE.ConeGeometry(3.5, 6, 7, 1, true), 0, -3.4, 0, 0), at(new THREE.ConeGeometry(2.7, 5.4, 7, 1, true), 0, .2, 0, 0), at(new THREE.ConeGeometry(1.7, 4.6, 7, 1, true), 0, 3.6, 0, 0)]));
+}
 const limb = (r0, r1, h) => { const g = new THREE.CylinderGeometry(r1, r0, h, 9, 1); g.translate(0, h / 2, 0); return g; }; // stands on its base
 const strip = g => { g.deleteAttribute('color'); g.translate(0, -3, 0); return g; };
 const trunkG = [strip(bake([at(limb(.55, .3, 6.5), 0, 0, 0, 0), at(limb(.22, .1, 3), 0, 4.2, 0, 0, { r: [.7, 0, 0] }), at(limb(.2, .1, 3), 0, 4.6, 0, 0, { r: [-.5, 0, .6] })])), strip(bake([at(limb(.42, .08, 13), 0, 0, 0, 0)])),
@@ -382,6 +392,7 @@ for (let i = 0; i < 90; i++) { const s = new THREE.Sprite(cloudM[i % 3]), w = R(
 const C0 = h => new THREE.Color(h), GN = touch ? 60 : 90, GS = .72, grassG = cards([0, 1.05, 2.1].map(a => [V(0, .42, 0), V(Math.cos(a) * .6, 0, Math.sin(a) * .6), V(0, .46, 0), V(0, 1, 0)])), turf = new THREE.InstancedMesh(grassG, new THREE.MeshLambertMaterial({ map: bladeT, alphaTest: .3 }), GN * GN);
 turf.frustumCulled = false; turf.receiveShadow = true; turf.visible = false; scene.add(turf); let turfX = 1e9, turfZ = 1e9;
 function growGrass() {
+  if (plainer) return;
   const x0 = cam.position.x, z0 = cam.position.z, b = Math.round(bio(z0)), dense = [1.3, 1.2, .16, .12, .14, 1.3, .8][b]; turf.visible = cam.position.y - ground(x0, z0) < 22; if (!turf.visible || Math.hypot(x0 - turfX, z0 - turfZ) < 5) return; turfX = x0; turfZ = z0;
   const f = siteAt(z0), ci = Math.round(x0 / GS), cj = Math.round(z0 / GS), c = new THREE.Color(), base = new THREE.Color(), dry = C0([0, 0, 0xc9a468, 0x8d8070, 0xc9c4a4, 0, 0][b]); let n = 0;
   for (let i = -GN / 2; i < GN / 2; i++) for (let j = -GN / 2; j < GN / 2; j++) {
@@ -1350,5 +1361,5 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) bankN
 $('play').onclick = () => pickJob(() => begin()); $('mute').onclick = () => { mute(); $('mute').blur(); }; $('pauseb').onclick = () => { if (!paused) pause(); };
 $('play').disabled = false; $('play').textContent = 'Play'; menu(); requestAnimationFrame(loop);
 drawJobs();
-window.rustbird = { get map() { return map; }, set nextMap(n) { nextMap = n; }, trees, ground, wreckCount: () => scene.children.length, cam, opt, get gain() { return master && master.gain.value; }, get calls() { return gl.info.render.calls; }, get bank() { return bank; }, get S() { return S; }, P, ME, K, T, FIELDS, SITES, tick, act, get mode() { return mode; }, get net() { return net; }, get avatars() { return avatars; }, startCrew, joinCrew, get lobby() { return lobby; }, get jets() { return jets; }, get near() { return near; }, draw: () => gl.render(scene, cam) };
+window.rustbird = { get map() { return map; }, set nextMap(n) { nextMap = n; }, trees, ground, wreckCount: () => scene.children.length, cam, opt, get gain() { return master && master.gain.value; }, get calls() { return gl.info.render.calls; }, gl, get bank() { return bank; }, get S() { return S; }, P, ME, K, T, FIELDS, SITES, tick, act, get mode() { return mode; }, get net() { return net; }, get avatars() { return avatars; }, startCrew, joinCrew, get lobby() { return lobby; }, get jets() { return jets; }, get near() { return near; }, draw: () => gl.render(scene, cam) };
 })();
