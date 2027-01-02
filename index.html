@@ -178,6 +178,14 @@ body.playing #hero{height:100vh;height:100dvh}
 #chat .row button{background:#e3cb9c}@media(min-width:621px) and (min-height:481px){#hud.inplane #mates{left:84px}.touch #hud.inplane #mates{left:136px;top:135px}}@media(min-width:621px) and (max-width:900px) and (min-height:600px){.touch #track{width:calc(100% - 370px)}}
 @media(max-width:1000px) and (min-height:481px){#chatlog.all{top:340px}}
 #keyg .wide{grid-column:span 3}@media(min-width:1500px){.tv :is(#chatlog,#chat){zoom:1.45}}
+#bag{gap:3px}#bag button{border-radius:4px}#bag .sel,#bag .sel.full{border:4px solid #fff;background:#4a3a2ce0;transform:scale(1.08);z-index:1}#bag small{text-shadow:0 1px 2px #000;z-index:1}
+#fade{position:absolute;top:0;right:0;bottom:0;left:0;background:#000;opacity:0;pointer-events:none}
+.inplane #btns .swap{display:none!important}#mates .tt{color:var(--paint)}
+.wares h4{grid-column:1/-1;margin:8px 0 0;font-size:18px}
+@media(min-width:900px){.pitch .row{width:max-content}}@media(max-width:400px),(max-height:480px) and (max-width:700px){.touch #hud:not(.inplane) #bag button{width:34px;height:40px}}
+#badgel,#titlel{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:8px}#badgel>div{display:grid;grid-template-columns:36px 1fr auto;gap:10px;align-items:center;background:#e6d3ad;border-radius:8px;padding:9px 12px;font-weight:700;line-height:1.2}#badgel>div:not(.got) svg{filter:grayscale(1);opacity:.45}#badgel>.got{background:var(--paint)}#badgel svg{width:34px;display:block}#badgel small,#titlel small{display:block;font-size:14px;font-weight:500}#badgel b{font-size:13px}
+#titlel button{background:#f1dcb4;box-shadow:none;padding:9px 12px;text-align:left;line-height:1.2;border:3px solid #0000}#titlel button[aria-pressed=true]{background:var(--paint);border-color:#1d1512}#titlel button:disabled{opacity:1;background:#e0cfac;color:#5c4b3c}
+#toast{position:absolute;top:70px;left:50%;transform:translateX(-50%);z-index:12;display:flex;gap:12px;align-items:center;background:var(--paint);color:var(--ink);border:3px solid #1d1512;border-radius:10px;padding:10px 18px;text-shadow:none;pointer-events:none;white-space:nowrap}#toast[hidden]{display:none}#toast svg{width:38px;display:block}#toast b,#toast span{display:block;line-height:1.25}
 </style>
 </head>
 <body>
@@ -189,11 +197,11 @@ body.playing #hero{height:100vh;height:100dvh}
       <h1>Rustbird '63</h1>
       <p>Your country is at war. The safe city is 156 km away. All you have is Grandpa's 1963 plane, and it can barely run.</p>
       <div id="no3d" role="alert" hidden><p id="no3dwhy"></p><p id="no3dcode"></p></div>
-      <div class="row"><button id="play" disabled>Loading the plane…</button><button id="friends" class="alt">Play with friends</button><button id="setb" class="alt">Settings</button></div>
+      <div class="row"><button id="play" disabled>Loading the plane…</button><button id="friends" class="alt">Play with friends</button><button id="badgeb" class="alt">Badges</button><button id="titleb" class="alt">Titles</button><button id="setb" class="alt">Settings</button></div>
     </div>
   </div>
   <div id="hud" hidden>
-    <div id="hurt"></div>
+    <div id="hurt"></div><div id="fade"></div>
     <div id="mark"></div><div id="mark2" class="mark"></div>
     <div id="cross"></div>
     <div id="track"><i></i><i id="burn"></i><span id="dots"></span>
@@ -224,6 +232,9 @@ body.playing #hero{height:100vh;height:100dvh}
   <div id="opts" class="dlg" role="dialog" aria-modal="true" aria-labelledby="opth" hidden><div><h2 id="opth">Settings</h2>
     <div class="opt"><label for="o-vol">Sound</label><output id="v-vol" for="o-vol"></output><input id="o-vol" type="range" min="0" max="100" step="5"></div><div class="opt"><label for="o-sens">Look sensitivity</label><output id="v-sens" for="o-sens"></output><input id="o-sens" type="range" min="20" max="300" step="10"><small>How fast you turn with the mouse, arrow keys or your thumb.</small></div><div class="opt"><label for="o-fov">Field of view (FOV)</label><output id="v-fov" for="o-fov"></output><input id="o-fov" type="range" min="60" max="100" step="1"><small>Higher shows more around you. Lower zooms in.</small></div>
     <div class="row"><button id="optx">Done</button><button id="optr" class="alt">Reset</button></div></div></div>
+  <div id="badges" class="dlg" role="dialog" aria-modal="true" aria-labelledby="badgeh" hidden><div><div class="top"><h2 id="badgeh">Badges</h2><button id="badgex" class="alt">Close</button></div><p id="badgen"></p><div id="badgel"></div></div></div>
+  <div id="titles" class="dlg" role="dialog" aria-modal="true" aria-labelledby="titleh" hidden><div><div class="top"><h2 id="titleh">Titles</h2><button id="titlex" class="alt">Close</button></div><p id="titlen" aria-live="polite"></p><div id="titlel"></div></div></div>
+  <div id="toast" role="status" hidden></div>
   <div id="keys" class="dlg" hidden><div><h2 id="keyt">Your name</h2><p id="keyv"></p><div id="keyg"></div><div class="row"><button id="keyok">Done</button><button id="keydel" class="alt">Delete</button></div></div></div>
   <div id="job" class="dlg" hidden><div><h2 id="lvlh">Pick a difficulty</h2><div id="lvls" class="lvls" role="group" aria-labelledby="lvlh"></div><p id="lvlsd" class="lvld" aria-live="polite"></p><h2>Pick your class to start</h2><p id="savings"></p><div id="jobs" class="jobs"></div><div class="row"><button id="jobx" class="alt">Back</button></div></div></div>
 </section>
@@ -234,6 +245,7 @@ body.playing #hero{height:100vh;height:100dvh}
   <p style="margin-top:12px">Every flight also passes one small town you can stop at. Willow Creek, Copper Gulch and Old Frostwick are abandoned: search the houses, find the safe, and watch for raiders. Millbrook, Emberton and Fairview still have people and a store that buys and sells.</p>
   <p style="margin-top:12px">There are 10 different maps, called seeds. Each one has its own hills, town spots, buildings and loot. The game picks one at random for every run.</p>
   <p style="margin-top:12px">Pick Easy, Normal, Hard or Nightmare before you take off. It changes the enemies, the money you find, how fast fuel burns and how quickly the front line moves. In a crew, whoever starts it picks for everyone.</p>
+  <p style="margin-top:12px">Every airfield between the farm and the city also hides a dungeon. Look for the stone doorway with two lamps. Inside is a maze of rooms with guards, and a boss in the last one sitting on a war chest. Dungeons are the only place to find rubies, war medals, lost crowns, jet fuel, golden toolboxes, the captain's sabre, the tommy gun and the golden revolver.</p>
   <ol class="stops" id="stops"></ol>
 </div></section>
 <section id="plane" class="band"><div class="in">
@@ -251,6 +263,7 @@ body.playing #hero{height:100vh;height:100dvh}
     <div><h3>Mechanic</h3><p>Gets 65% more from every fuel can and repair, fixes the plane in mid-air, and starts the engine in fewer pulls.</p></div>
     <div><h3>Gunner</h3><p>Hits 35% harder, shoots faster and starts with extra ammo. When a gunner flies, Grandpa hits harder too.</p></div>
     <div><h3>Medic</h3><p>Heals slowly all the time, gets more from bandages, and helps downed friends back up right away.</p></div>
+    <div><h3>Badges and titles</h3><p>You earn badges for things like soft landings, beating bosses and reaching the city. Each badge unlocks a title. Pick one on the title screen and your friends see it over your head. Both are kept on this device.</p></div>
     <div><h3>Money stays with you</h3><p>What's in your purse when a run ends comes along to the next one. The run itself is never saved, so if you go down you start again at the farm.</p></div>
   </div>
 </div></section>
@@ -273,24 +286,26 @@ body.playing #hero{height:100vh;height:100dvh}
       <dt><kbd>A</kbd><kbd>D</kbd></dt><dd>Turn left, turn right</dd>
       <dt><kbd>R</kbd></dt><dd>Restart the engine</dd>
       <dt><kbd>F</kbd></dt><dd>Grandpa shoots</dd>
+      <dt><kbd>1</kbd>–<kbd>8</kbd></dt><dd>Use that item right away</dd>
       <dt><kbd>E</kbd></dt><dd>Climb out once stopped</dd></dl></div>
     <div><h3>On foot</h3><dl>
       <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Walk. Hold Shift to run, Space to jump</dd>
       <dt><kbd>Mouse</kbd></dt><dd>Look and shoot. Arrow keys also turn you</dd>
       <dt><kbd>E</kbd></dt><dd>Pick up, trade, talk, board the plane</dd>
-      <dt><kbd>1</kbd>–<kbd>8</kbd></dt><dd>Use an item in your bag</dd>
-      <dt><kbd>Q</kbd><kbd>G</kbd></dt><dd>Swap weapon, drop last item (or hold a bag item)</dd>
+      <dt><kbd>1</kbd>–<kbd>8</kbd></dt><dd>Hold what's in that slot. The mouse wheel works too</dd>
+      <dt><kbd>Click</kbd></dt><dd>Shoot, swing or use what you're holding</dd>
+      <dt><kbd>Q</kbd></dt><dd>Drop what you're holding</dd>
       <dt><kbd>P</kbd><kbd>M</kbd></dt><dd>Pause, sound</dd>
       <dt><kbd>T</kbd></dt><dd>Chat with your crew</dd></dl></div>
   </div>
-  <p style="margin-top:28px"><b>With a controller:</b> plug one in or use your console's, and press any button. Left stick moves and steers, right stick looks. On foot, RT shoots, LT runs, A jumps, X picks up, trades and boards, and Y swaps weapons. In the plane, RT and LT are the throttle, RB or A fires, Y restarts the engine and X climbs out. The D-pad picks a bag item: up uses it, down drops it. Menu pauses, and View opens the crew chat. On an Xbox, if the stick moves a mouse pointer, hold the Menu button to switch to the controller.</p>
+  <p style="margin-top:28px"><b>With a controller:</b> plug one in or use your console's, and press any button. Left stick moves and steers, right stick looks. On foot, RT shoots or uses what you hold, LT runs, A jumps, X picks up, trades and boards, and Y holds your next item. In the plane, RT and LT are the throttle, RB or A fires, Y restarts the engine and X climbs out. D-pad left and right pick a slot, up uses it and down drops it. Menu pauses, and View opens the crew chat. On an Xbox, if the stick moves a mouse pointer, hold the Menu button to switch to the controller.</p>
   <p style="margin-top:12px">In a car, play only while parked.</p>
-  <p style="margin-top:12px">On a phone or tablet, put your left thumb anywhere on the left to move, and push it far to run. Drag on the right to look around. Keep a finger on Fire and drag to aim. Tap the yellow button to pick up, trade or climb in. Tap an item to use it, or hold it to drop it. Turning the phone sideways gives you a wider view.</p>
+  <p style="margin-top:12px">On a phone or tablet, put your left thumb anywhere on the left to move, and push it far to run. Drag on the right to look around. Keep a finger on Fire and drag to aim. Tap the yellow button to pick up, trade or climb in. Tap a slot to hold what's in it. The Fire button turns into Use when you hold an item, and Drop puts it down. While flying, tapping an item uses it. Turning the phone sideways gives you a wider view.</p>
 </div></section>
 <footer>Rustbird '63 is a fan-made game inspired by Dead Rails. It is not connected to Roblox. The country and the war are made up.</footer>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="p2p.js?v=14"></script>
-<script src="flat.js?v=14"></script>
-<script src="game.js?v=14"></script>
+<script src="p2p.js?v=15"></script>
+<script src="flat.js?v=15"></script>
+<script src="game.js?v=15"></script>
 </body>
 </html>
