@@ -80,9 +80,22 @@ const WNAME = { shotgun: 'Shotgun', rifle: 'Hunting rifle', belt: 'Machine gun f
 const gunIc = svg('<path d="M1 12h27v4H15l-2 5H9l1-5H7l-3 7H0z" fill="#5b3a26"/><path d="M12 11h20v3H12z" fill="#555"/>'), boxIc = svg('<rect x="3" y="8" width="26" height="19" fill="#8a5632"/><path d="M3 14h26M16 8v19" stroke="#f5c543" stroke-width="3"/>');
 
 /* ---------- state ---------- */
-const fresh = () => ({ at: 0, money: 20, hp: 100, ammo: 24, guns: ['wrench', 'pistol'], gun: 1, bag: [], slots: 6, up: {}, fuel: 30, eng: 55, hull: 75, time: .36, front: 1500, kills: 0, secs: 0 });
+const fresh = () => ({ at: 0, money: 20, hp: 100, ammo: 24, guns: ['wrench', 'pistol'], gun: 1, bag: [], slots: 6, up: {}, fuel: 30, eng: 55, hull: 75, time: .36, front: 1500, kills: 0, secs: 0, lvl: 'norm' });
 let S = fresh(), mode = 'menu', paused = false, save = null; // runs are never saved; an old save only counts as starting money
 try { save = JSON.parse(localStorage.getItem('rustbird63')); } catch (e) {}
+/* ---------- difficulty: every number multiplies the normal game ---------- */
+const LEVELS = { // foe = enemy health, hurt = damage you and the plane take, aim = enemy aim, gap = time between fighters, pay = money and ammo found
+  easy: { n: 'Easy', d: 'Enemies are weaker and miss more. You find more money, burn less fuel, and the front line is slow.', foe: .75, hurt: .6, aim: .7, front: .7, burn: .8, gap: 1.4, pay: 1.5, raid: 0 },
+  norm: { n: 'Normal', d: 'The trip as Grandpa planned it.', foe: 1, hurt: 1, aim: 1, front: 1, burn: 1, gap: 1, pay: 1, raid: 0 },
+  hard: { n: 'Hard', d: 'Tougher enemies with better aim. Less money, thirstier engine, and the front line is faster.', foe: 1.25, hurt: 1.35, aim: 1.15, front: 1.25, burn: 1.1, gap: .8, pay: .8, raid: 0 },
+  nite: { n: 'Nightmare', d: 'Everything hits hard and money is scarce. Bigger night raids, more fighters, and the front line moves fast.', foe: 1.5, hurt: 1.75, aim: 1.3, front: 1.5, burn: 1.2, gap: .6, pay: .6, raid: 1 }
+}, LV = Object.keys(LEVELS);
+let level = 'norm'; try { const l = localStorage.getItem('rustbird-level'); if (LV.includes(l)) level = l; } catch (e) {}
+const dif = () => LEVELS[S.lvl] || LEVELS.norm;
+function drawLevels() { for (const i of ['lvls', 'crewlvls']) { $(i).innerHTML = LV.map(k => `<button data-lvl="${k}" aria-pressed="${k === level}">${LEVELS[k].n}</button>`).join(''); $(i + 'd').textContent = LEVELS[level].d; } }
+for (const i of ['lvls', 'crewlvls']) $(i).onclick = e => { const b = e.target.closest('button'); if (!b) return; level = b.dataset.lvl; try { localStorage.setItem('rustbird-level', level); } catch (e) {} drawLevels(); $(i).querySelector(`[data-lvl=${level}]`).focus(); };
+drawLevels();
+
 /* ---------- classes and savings ---------- */
 const JOBS = {
   mech: { n: 'Mechanic', ic: ITEMS.parts.ic, d: 'Repairs and fuel cans do 65% more, and you can fix the plane in mid-air. The engine starts in fewer pulls. Starts with engine parts and a patch.' },
@@ -476,7 +489,7 @@ function drop(f, type, x, y, z) {
   else if (type === 'cash') box(g, .45, .14, .25, 0, .07, 0, c);
   else box(g, .6, .4, .38, 0, .2, 0, c);
   g.position.set(x, y, z); g.rotation.y = R(6); f.g.add(g);
-  f.loot.push({ id: f.nid++, dyn: 1, type, x, y, z, m: g, amt: type === 'cash' ? 5 * Math.round(R(2, 6)) : type === 'safe' ? 5 * Math.round(R(10, 20)) : type === 'ammo' ? 10 : 1 });
+  f.loot.push({ id: f.nid++, dyn: 1, type, x, y, z, m: g, amt: type === 'cash' ? 5 * Math.max(1, Math.round(Math.round(R(2, 6)) * dif().pay)) : type === 'safe' ? 5 * Math.round(Math.round(R(10, 20)) * dif().pay) : type === 'ammo' ? Math.round(10 * dif().pay) : 1 });
 }
 function wall(f, w, h, d, x, y, z, c, e, k) { f.walls.push({ x0: x - w / 2, x1: x + w / 2, y0: y - h / 2, y1: y + h / 2, z0: z - d / 2, z1: z + d / 2 }); return box(f.g, w, h, d, x, y, z, c, e, k); }
 const roofG = (() => { const q = new THREE.ConeGeometry(9.5, 3.6, 4).toNonIndexed(); q.computeVertexNormals(); return q; })(), glassM = new THREE.MeshStandardMaterial({ color: 0x2a3840, roughness: .12, metalness: .5 });
@@ -554,7 +567,7 @@ function raise(f) {
 }
 function foe(f, x, z, big) {
   const m = person(big ? 0x3a3532 : 0x5b5a60, 0x33343a, big ? 0xd8392b : 0x8c2f22, { gun: 1, skin: 0xc99a76 }); m.scale.setScalar(big ? 1.35 : 1);
-  scene.add(m); f.foes.push({ id: fid++, x, z, m, big, hp: big ? 220 : 70, yaw: R(6), cd: R(1, 2), t: 0, st: 'walk', dead: 0, tx: x, tz: z, side: R() > .5 ? 1 : -1 });
+  scene.add(m); f.foes.push({ id: fid++, x, z, m, big, hp: (big ? 220 : 70) * dif().foe, yaw: R(6), cd: R(1, 2), t: 0, st: 'walk', dead: 0, tx: x, tz: z, side: R() > .5 ? 1 : -1 });
 }
 const litM = new THREE.MeshStandardMaterial({ color: 0x2c363c, emissive: 0xffc46a, emissiveIntensity: 0, roughness: .15, metalness: .4 });
 function city(f) {
@@ -843,13 +856,13 @@ function slide(o, r, h, f, y = 0) {
   for (const b of f.walls) { if (y > b.y1 - .3 || y + h < b.y0) continue; const nx = clamp(o.x, b.x0, b.x1), nz = clamp(o.z, b.z0, b.z1), dx = o.x - nx, dz = o.z - nz, d = Math.hypot(dx, dz);
     if (d >= r) continue; if (d > .001) { o.x = nx + dx / d * r; o.z = nz + dz / d * r; } else { const e = [o.x - b.x0, b.x1 - o.x, o.z - b.z0, b.z1 - o.z], m = Math.min(...e); if (m === e[0]) o.x = b.x0 - r; else if (m === e[1]) o.x = b.x1 + r; else if (m === e[2]) o.z = b.z0 - r; else o.z = b.z1 + r; } }
 }
-function hitPlane(d, why) { if (!playing() || frozen()) return; if (!guest()) S.hull -= d; hurt = Math.min(1, hurt + d / 18); shake = Math.min(1, shake + d / 20); if (S.hull <= 0 && !guest()) die(why); }
-function hitMe(d, why) { if (mode !== 'foot') return; S.hp -= d; hurt = Math.min(1, hurt + d / 15); hiss(500, .15, .5, 120); if (S.hp <= 0) { S.hp = 0; if (guest() || others().some(p => /foot|ride/.test(p.presence.me.m))) { ME.down = 10; setMode('down'); unlockSoon(); } else die(why); } }
+function hitPlane(d, why) { if (!playing() || frozen()) return; d *= dif().hurt; if (!guest()) S.hull -= d; hurt = Math.min(1, hurt + d / 18); shake = Math.min(1, shake + d / 20); if (S.hull <= 0 && !guest()) die(why); }
+function hitMe(d, why) { if (mode !== 'foot') return; d *= dif().hurt; S.hp -= d; hurt = Math.min(1, hurt + d / 15); hiss(500, .15, .5, 120); if (S.hp <= 0) { S.hp = 0; if (guest() || others().some(p => /foot|ride/.test(p.presence.me.m))) { ME.down = 10; setMode('down'); unlockSoon(); } else die(why); } }
 const unlockSoon = () => { $('prompt').textContent = ''; near = null; };
 
 /* ---------- flow ---------- */
 function begin(from, menuNext) {
-  audio(); S = from ? { ...fresh(), ...JSON.parse(JSON.stringify(from)) } : { ...fresh(), money: purse() };
+  audio(); S = from ? { ...fresh(), ...JSON.parse(JSON.stringify(from)) } : { ...fresh(), money: purse(), lvl: level };
   S.job = !net && from && JOBS[from.job] ? from.job : job; if (!from) kit();
   useMap(nextMap); nextMap = (map + 1 + Math.floor(Math.random() * 9)) % 10; if (net) { net.run++; net.dead = ''; }
   const f = FIELDS[S.at]; SITES.forEach(q => q.i !== LAST && build(q));
@@ -858,7 +871,7 @@ function begin(from, menuNext) {
   Object.assign(ME, { x: f.x + 13, y: 0, z: f.z + 177, yaw: .85, pitch: -.03, vy: 0, inv: 0 });
   clearAir(); tips = {}; jetT = 26; raidT = 20; ME.shots = 0; plane.visible = true; flakZones.forEach(z => { z.said = 0; }); quitDone = S.at > 0; hurt = shake = 0;
   gramps.position.set(f.x + 5.5, 0, f.z + 168); gramps.rotation.y = -2.4;
-  openGame(); setMode('foot'); drawBag(); drawGun(); fit(); if (!menuNext) lock(); alertMsg(`Seed ${map + 1} of 10`, false, 4);
+  openGame(); setMode('foot'); drawBag(); drawGun(); fit(); if (!menuNext) lock(); alertMsg(`${dif().n}. Seed ${map + 1} of 10`, false, 4);
   say(S.at ? "Back on our feet. Let's get her fueled up." : "There's the front line, kid. Grab those fuel cans. This old bird's our only way out.", 8);
 }
 function openGame() { if (touch && !ipad && !document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); document.body.classList.add('playing'); scrollTo(0, 0); $('hud').hidden = false; $('over').hidden = $('shop').hidden = $('crew').hidden = $('job').hidden = true; idle(); paused = false; }
@@ -879,7 +892,7 @@ function die(why) {
 function win() {
   mode = 'won'; bankNow(); [392, 494, 587, 784].forEach((f, i) => setTimeout(() => beep(f, f, .35, .2, 'triangle'), i * 170));
   say("Sixty years old and she still got us here. Told you!", 9);
-  setTimeout(() => dialog('You reached Haven City', `Grandpa's 1963 plane made it all ${END / 100} km in ${Math.floor(S.secs / 60)} min ${Math.round(S.secs % 60)} s, with ${Math.round(S.fuel)}% fuel, ${Math.round(S.hull)}% of an airframe and $${S.money}. You beat ${S.kills} enemies on the way. The money is yours for the next run.`, [['Fly it again', () => pickJob(() => begin())], ['Title screen', menu, 1]]), 3200);
+  setTimeout(() => dialog('You reached Haven City', `Grandpa's 1963 plane made it all ${END / 100} km on ${dif().n} in ${Math.floor(S.secs / 60)} min ${Math.round(S.secs % 60)} s, with ${Math.round(S.fuel)}% fuel, ${Math.round(S.hull)}% of an airframe and $${S.money}. You beat ${S.kills} enemies on the way. The money is yours for the next run.`, [['Fly it again', () => pickJob(() => begin())], ['Title screen', menu, 1]]), 3200);
 }
 function menu() { bankNow(); leaveCrew(); $('job').hidden = true; mode = 'menu'; paused = false; plane.visible = true; document.body.classList.remove('playing'); $('hud').hidden = $('over').hidden = true; $('shop').hidden = true; hands.visible = false; unlock(); clearAir(); if (touch && document.fullscreenElement) document.exitFullscreen().catch(() => {}); if (engG) engG.gain.value = 0; fit(); }
 
@@ -913,7 +926,7 @@ function crank(n = is('mech') ? 2 : 1) {
 function fly(dt) {
   const ix = clamp(ax('KeyD', 'KeyA') + ax('ArrowRight', 'ArrowLeft') + T.x, -1, 1), iy = clamp(ax('KeyW', 'KeyS') + ax('ArrowUp', 'ArrowDown') + T.y, -1, 1);
   P.thr = clamp(P.thr + ((K.Space ? .6 : 0) - (K.ShiftLeft || K.ShiftRight ? .75 : 0)) * dt, 0, 1);
-  if (P.on) { S.fuel -= (.25 + .72 * P.thr) * dt; if (S.fuel <= 0) { S.fuel = 0; P.on = false; P.taps = 2; alertMsg('Out of fuel!', true, 4); once('dry', "We're a glider now! Keep the nose down a touch and find somewhere flat."); } }
+  if (P.on) { S.fuel -= (.25 + .72 * P.thr) * dif().burn * dt; if (S.fuel <= 0) { S.fuel = 0; P.on = false; P.taps = 2; alertMsg('Out of fuel!', true, 4); once('dry', "We're a glider now! Keep the nose down a touch and find somewhere flat."); } }
   const pw = P.on ? .6 + .4 * S.eng / 100 : 0;
   P.heat += ((P.on ? 18 + P.thr ** 2 * (S.up.cool ? 66 : 96) : 12) - P.heat) * dt * .06;
   if (P.heat > 90) { S.eng = Math.max(3, S.eng - 1.3 * dt); once('hot', "She's cookin'! Ease off with Shift!"); }
@@ -979,7 +992,7 @@ function air(dt) {
     flakT -= dt; if (flakT < 0) { flakT = R(.45, 1) - leg * .05; const q = me.clone().addScaledVector(fw, P.v * 1.25).add(V(R(-26, 26), R(-16, 16), R(-18, 18))); flakAt(q); cast('flak', r1(q.x), r1(q.y), r1(q.z)); }
   }
   // fighters
-  jetT -= dt; if (jetT < 0 && leg > .85 && Math.abs(P.z + Math.round(leg) * LEG) > 700 && jets.length < (leg > 3 ? 2 : 1)) { jetT = R(32, 44) - leg * 2; const m = jetMesh(), s = R() > .5 ? 1 : -1; m.position.set(P.x + s * 260, P.y + 60, P.z - 520); jets.push({ id: jid++, m, d: V(0, 0, 1), hp: 70, t: 0, cd: 1, off: 0, side: s }); tell('Enemy fighter!', true); once('jet', 'Fighter! Hold F and I\'ll give him both barrels!'); }
+  jetT -= dt; if (jetT < 0 && leg > .85 && Math.abs(P.z + Math.round(leg) * LEG) > 700 && jets.length < (leg > 3 ? 2 : 1)) { jetT = (R(32, 44) - leg * 2) * dif().gap; const m = jetMesh(), s = R() > .5 ? 1 : -1; m.position.set(P.x + s * 260, P.y + 60, P.z - 520); jets.push({ id: jid++, m, d: V(0, 0, 1), hp: 70 * dif().foe, t: 0, cd: 1, off: 0, side: s }); tell('Enemy fighter!', true); once('jet', 'Fighter! Hold F and I\'ll give him both barrels!'); }
   P.cd -= dt;
   if (K.KeyF || K.Fire) { let b = null, bd = S.up.belt ? 270 : 190; for (const j of jets) { const d = j.m.position.distanceTo(me); if (d < bd) { bd = d; b = j; } }
     if (P.cd < 0 && b) { if (S.ammo < 1) { P.cd = 1; alertMsg('No ammo left', true, 1); } else { P.cd = S.up.belt ? .13 : .6; if (!S.up.belt || R() < .4) S.ammo--; bang(.8); const from = me.clone().add(V(0, 1.8, 0)), hit = R() < .85 - bd / 600, to = b.m.position.clone(); if (!hit) to.add(V(R(-9, 9), R(-9, 9), R(-9, 9))); tracer(from, to, 0xffd97a, .16); cast('gun', r1(to.x), r1(to.y), r1(to.z)); if (hit) { b.hp -= (S.up.belt ? 11 : 26) * (is('gun') ? 1.35 : 1); puff(to.x, to.y, to.z, 0, 0, 0, 1, 4, .4, 0xffc04d); } } } else if (P.cd < 0 && !b) { P.cd = .8; if (jets.length) alertMsg('Too far. Let him come closer', false, 1); } }
@@ -1018,7 +1031,7 @@ function foot(dt) {
   $('prompt').textContent = near ? (touch ? near.t : `E: ${near.t}`) : '';
   shoot(dt, f, eye, dir, s, c);
   // night raids
-  if (!guest() && f.kind !== 'city' && f.kind !== 'town' && night() > .6 && Math.abs(ME.z - f.z) < 300) { raidT -= dt; if (raidT < 0) { raidT = R(20, 30) - S.at; if (f.foes.filter(e => !e.dead).length < 9) { const a = R(6.28); for (let k = 0; k < 2 + (S.at > 2); k++) { foe(f, ME.x + Math.cos(a) * 62 + k * 3, ME.z + Math.sin(a) * 62, false); f.foes[f.foes.length - 1].st = 'fight'; } alertMsg('Night raid!', true); once('raid', 'They come out after dark. Watch your back!'); } } }
+  if (!guest() && f.kind !== 'city' && f.kind !== 'town' && night() > .6 && Math.abs(ME.z - f.z) < 300) { raidT -= dt; if (raidT < 0) { raidT = R(20, 30) - S.at; if (f.foes.filter(e => !e.dead).length < 9) { const a = R(6.28); for (let k = 0; k < 2 + (S.at > 2) + dif().raid; k++) { foe(f, ME.x + Math.cos(a) * 62 + k * 3, ME.z + Math.sin(a) * 62, false); f.foes[f.foes.length - 1].st = 'fight'; } alertMsg('Night raid!', true); once('raid', 'They come out after dark. Watch your back!'); } } }
 }
 function shoot(dt, f, eye, dir, s, c) {
   ME.cd -= dt; const gun = GUNS[S.guns[S.gun]];
@@ -1058,7 +1071,7 @@ function foes(dt, f) {
     else {
       e.yaw = Math.atan2(-dx, -dz); if (e.t < 0) { e.t = R(1.2, 2.6); e.side *= -1; }
       if (!sees || d > 20) { mx = dx / d; mz = dz / d; sp = e.big ? 3.4 : 5; if (e.stuck > .3) { mx = -dz / d * e.side; mz = dx / d * e.side; } } else { mx = -dz / d * e.side; mz = dx / d * e.side; sp = 1.8; }
-      e.cd -= dt; if (sees && e.cd < 0 && d < 65) { e.cd = e.big ? .55 : R(1.1, 2); bang(.5); const hit = R() < clamp(1 - d / 62, .08, .72) * (b.run ? .5 : .85), end = V(tx, ty + 1.2, tz); if (!hit) end.add(V(R(-2, 2), R(-.5, 1.5), R(-2, 2))); tracer(eye.clone().addScaledVector(to, 1.6), end, 0xff9a5a, .04); cast('fire', e.id, r1(end.x), r1(end.y), r1(end.z)); if (hit) b.peer ? cast('hit', b.peer, e.big ? 9 : 7) : fly ? hitPlane(2, 'Raiders shot up the plane.') : hitMe(e.big ? 9 : 7, 'Raiders got you.'); }
+      e.cd -= dt; if (sees && e.cd < 0 && d < 65) { e.cd = e.big ? .55 : R(1.1, 2); bang(.5); const hit = R() < clamp(1 - d / 62, .08, .72) * (b.run ? .5 : .85) * dif().aim, end = V(tx, ty + 1.2, tz); if (!hit) end.add(V(R(-2, 2), R(-.5, 1.5), R(-2, 2))); tracer(eye.clone().addScaledVector(to, 1.6), end, 0xff9a5a, .04); cast('fire', e.id, r1(end.x), r1(end.y), r1(end.z)); if (hit) b.peer ? cast('hit', b.peer, e.big ? 9 : 7) : fly ? hitPlane(2, 'Raiders shot up the plane.') : hitMe(e.big ? 9 : 7, 'Raiders got you.'); }
     }
     const ox = e.x, oz = e.z; e.x += mx * sp * dt; e.z += mz * sp * dt; slide(e, .55, 1.8, f); const moved = Math.hypot(e.x - ox, e.z - oz); e.stuck = moved < sp * dt * .4 && (mx || mz) ? Math.min(1.2, (e.stuck || 0) + dt) : Math.max(0, (e.stuck || 0) - dt * .5);
     e.w = (e.w || 0) + moved * 2.4; e.m.legs[0].rotation.x = Math.sin(e.w) * .6 * (moved > .001); e.m.legs[1].rotation.x = -e.m.legs[0].rotation.x; e.m.position.set(e.x, gy, e.z); e.m.rotation.set(0, e.yaw, 0);
@@ -1154,7 +1167,7 @@ function flush() {
     out.h = 1; out.ev = net.ev; out.ak = net.ak;
     out.w = {
       r: net.run, s: worldSeed, m: mode, y: net.dead, b: plane.visible ? 0 : 1,
-      S: [S.at, r1(S.fuel), r1(S.eng), r1(S.hull), Math.round(S.time * 1e4) / 1e4, Math.round(S.front), S.money, S.kills, Math.round(S.secs), (S.up.belt ? 1 : 0) + (S.up.tank ? 2 : 0) + (S.up.cool ? 4 : 0)],
+      S: [S.at, r1(S.fuel), r1(S.eng), r1(S.hull), Math.round(S.time * 1e4) / 1e4, Math.round(S.front), S.money, S.kills, Math.round(S.secs), (S.up.belt ? 1 : 0) + (S.up.tank ? 2 : 0) + (S.up.cool ? 4 : 0), LV.indexOf(S.lvl)],
       P: [r2(P.x), r2(P.y), r2(P.z), r2(P.yaw), r2(P.pitch), r2(P.roll), r1(P.v), r2(P.thr), P.on ? 1 : 0, Math.round(P.heat), P.ground ? 1 : 0, P.taps],
       f: f.i, e: f.foes.slice(0, 16).map(e => [e.id, r1(e.x), r1(e.z), r1(e.yaw), Math.round(e.dead ? 0 : e.hp), e.big ? 1 : 0]),
       l: Array.from({ length: f.fixed }, (_, i) => have.has(i) ? 1 : 0).join(''), d: f.loot.filter(o => o.dyn).slice(-22).map(o => [o.id, o.type, r1(o.x), r1(o.y), r1(o.z), o.amt]),
@@ -1216,7 +1229,7 @@ function follow(h, dt) {
   if ((mode === 'foot' || mode === 'down') && w.m === 'fly' && !P.ground && Math.hypot(P.x - ME.x, P.z - ME.z) > 120) { S.hp = Math.max(S.hp, 40); ride(); alertMsg('You grabbed on just in time!'); }
 }
 function board(w) { // a new run, or joining one
-  useMap(Math.max(0, SEEDS.indexOf(w.s))); nextMap = (map + 1 + Math.floor(Math.random() * 9)) % 10; const at = clamp(num(w.S[0]), 0, LAST); S = { ...fresh(), at, money: 0, job }; kit();
+  useMap(Math.max(0, SEEDS.indexOf(w.s))); nextMap = (map + 1 + Math.floor(Math.random() * 9)) % 10; const at = clamp(num(w.S[0]), 0, LAST); S = { ...fresh(), at, money: 0, job, lvl: LV[num(w.S[10], 1)] || 'norm' }; kit();
   SITES.forEach(q => q.i !== LAST && build(q)); clearAir(); net.hm = ''; hurt = shake = 0; tips = { can: 0 };
   [P.x, P.y, P.z, P.yaw, P.pitch, P.roll] = w.P.map(v => num(v)); plane.visible = true;
   const side = net.me > net.host ? 5 : 8; Object.assign(ME, { x: P.x + side + 5, z: P.z + 7 + side / 2, yaw: .85, pitch: -.03, vy: 0, shots: 0 }); ME.y = ground(ME.x, ME.z);
@@ -1329,7 +1342,7 @@ function tick(dt) {
     S.eng = 40; S.hull = 75;
   } else if (!frozen()) {
     if (net) netTick(dt); if (guest() && !net.w) return;
-    if (playing() && !guest()) { S.secs += dt; S.time = (S.time + dt / 330) % 1; if (S.secs > 45 || S.at) S.front = Math.max(-END + 500, S.front - (8 + Math.max(0, S.front - (mode === 'fly' ? P.z : ME.z)) * .004) * dt); }
+    if (playing() && !guest()) { S.secs += dt; S.time = (S.time + dt / 330) % 1; if (S.secs > 45 || S.at) S.front = Math.max(-END + 500, S.front - (8 + Math.max(0, S.front - (mode === 'fly' ? P.z : ME.z)) * .004) * dif().front * dt); }
     if (is('med') && playing() && mode !== 'down') S.hp = Math.min(100, S.hp + dt);
     if (mode === 'fly') fly(dt); if (mode === 'foot') foot(dt); if (mode === 'ride') riding(dt); if (guest()) mirrorMove(dt); else if (playing()) foes(dt, field()); airTick(dt);
     const z = mode === 'fly' || mode === 'ride' ? P.z : ME.z;
