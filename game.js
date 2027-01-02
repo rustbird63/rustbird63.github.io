@@ -2,7 +2,15 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const ipad = /iPad/.test(navigator.userAgent) || /Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
-const touch = ipad || matchMedia('(pointer:coarse)').matches; document.body.classList.toggle('touch', touch);
+const UA = navigator.userAgent, tesla = /Tesla|QtCarBrowser/i.test(UA), nintendo = /Nintendo/i.test(UA), xbox = /Xbox/i.test(UA);
+let touch = ipad || tesla || nintendo || matchMedia('(pointer:coarse)').matches, pad = null; document.body.classList.toggle('touch', touch); // pad = the controller in use, if any
+document.body.classList.toggle('tv', xbox); const weak = tesla || nintendo || xbox; let thrift = 0; // thrift goes up when the device is too slow
+if (!window.PointerEvent) { // older browsers only report touches and the mouse
+  const made = (type, src, o) => { const e = new Event(type, { bubbles: true, cancelable: true }); Object.assign(e, { pointerType: o.touch ? 'touch' : 'mouse', pointerId: o.id, clientX: o.x, clientY: o.y, movementX: o.mx || 0, movementY: o.my || 0 }); if (!src.target.dispatchEvent(e)) src.cancelable && src.preventDefault(); };
+  for (const [a, b] of [['touchstart', 'pointerdown'], ['touchmove', 'pointermove'], ['touchend', 'pointerup'], ['touchcancel', 'pointercancel']]) addEventListener(a, e => { for (const t of e.changedTouches) made(b, e, { touch: 1, id: t.identifier + 2, x: t.clientX, y: t.clientY }); }, { passive: false });
+  for (const [a, b] of [['mousedown', 'pointerdown'], ['mousemove', 'pointermove'], ['mouseup', 'pointerup']]) addEventListener(a, e => { if (!touch) made(b, e, { id: 1, x: e.clientX, y: e.clientY, mx: e.movementX, my: e.movementY }); });
+  Element.prototype.setPointerCapture = () => {};
+}
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -161,15 +169,15 @@ let gl;
   }
 }
 const plainer = !!gl.flat;
-gl.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.5 : 1.75));
+gl.setPixelRatio(Math.min(devicePixelRatio, tesla || nintendo ? 1 : touch ? 1.5 : 1.75));
 gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap;
 $('stage').append(gl.domElement);
 const cam = new THREE.PerspectiveCamera(65, 1, .1, 4200); scene.add(cam);
 const fit = () => { const w = $('stage').clientWidth || 1, h = $('stage').clientHeight || 1; gl.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); };
-const ro = new ResizeObserver(fit); ro.observe($('stage'));
+const ro = window.ResizeObserver ? new ResizeObserver(fit) : null; if (ro) ro.observe($('stage')); addEventListener('resize', fit);
 scene.fog = new THREE.Fog(0xffffff, 250, 1700);
 const hemi = new THREE.HemisphereLight(0xffffff, 0x8a7560, .7), sun = new THREE.DirectionalLight(0xffffff, 1);
-sun.castShadow = true; sun.shadow.mapSize.setScalar(touch ? 1024 : 2048); sun.shadow.bias = -.0006;
+sun.castShadow = true; sun.shadow.mapSize.setScalar(touch || weak ? 1024 : 2048); sun.shadow.bias = -.0006;
 Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 500 });
 scene.add(hemi, sun, sun.target);
 const lamp = new THREE.SpotLight(0xffe6b0, 0, 130, .5, .6, 1); scene.add(lamp, lamp.target);
@@ -402,10 +410,10 @@ water.rotation.x = -Math.PI / 2; water.position.set(0, WATER, -END / 2); world.a
 const cloudM = cloudT.map(map => new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, opacity: .92 }));
 for (let i = 0; i < 90; i++) { const s = new THREE.Sprite(cloudM[i % 3]), w = R(130, 300); s.scale.set(w * (i % 2 ? 1 : -1), w * R(.38, .5), 1); s.position.set(R(-950, 950), R(215, 330), 900 - i / 90 * (END + 1800) + R(-60, 60)); scene.add(s); }
 /* grass that follows whoever is walking */
-const C0 = h => new THREE.Color(h), GN = touch ? 60 : 90, GS = .72, grassG = cards([0, 1.05, 2.1].map(a => [V(0, .42, 0), V(Math.cos(a) * .6, 0, Math.sin(a) * .6), V(0, .46, 0), V(0, 1, 0)])), turf = new THREE.InstancedMesh(grassG, new THREE.MeshLambertMaterial({ map: bladeT, alphaTest: .3 }), GN * GN);
+const C0 = h => new THREE.Color(h), GN = touch || weak ? 60 : 90, GS = .72, grassG = cards([0, 1.05, 2.1].map(a => [V(0, .42, 0), V(Math.cos(a) * .6, 0, Math.sin(a) * .6), V(0, .46, 0), V(0, 1, 0)])), turf = new THREE.InstancedMesh(grassG, new THREE.MeshLambertMaterial({ map: bladeT, alphaTest: .3 }), GN * GN);
 turf.frustumCulled = false; turf.receiveShadow = true; turf.visible = false; scene.add(turf); let turfX = 1e9, turfZ = 1e9;
 function growGrass() {
-  if (plainer) return;
+  if (plainer || thrift > 1) return;
   const x0 = cam.position.x, z0 = cam.position.z, b = Math.round(bio(z0)), dense = [1.3, 1.2, .16, .12, .14, 1.3, .8][b]; turf.visible = cam.position.y - ground(x0, z0) < 22; if (!turf.visible || Math.hypot(x0 - turfX, z0 - turfZ) < 5) return; turfX = x0; turfZ = z0;
   const f = siteAt(z0), ci = Math.round(x0 / GS), cj = Math.round(z0 / GS), c = new THREE.Color(), base = new THREE.Color(), dry = C0([0, 0, 0xc9a468, 0x8d8070, 0xc9c4a4, 0, 0][b]); let n = 0;
   for (let i = -GN / 2; i < GN / 2; i++) for (let j = -GN / 2; j < GN / 2; j++) {
@@ -713,7 +721,7 @@ function mute() { muted = !muted; if (master) master.gain.value = muted ? 0 : lo
 
 /* ---------- messages ---------- */
 // on touch screens, name the buttons instead of the keys
-const tt = s => touch ? s.replace(/\b(Tap|Hit|Give) R\b/gi, '$1 Start').replace(/^R helps/, 'Start helps').replace(/\bR helps/, 'Start helps').replace(/Hold F\b/gi, 'Hold Fire').replace(/\bSpace\b/g, 'Faster').replace(/\bShift\b/g, 'Slower').replace(/Hold W\b/, 'Push the stick up').replace('Aim with the mouse', 'Drag to aim').replace('Press Q', 'Tap Swap').replace('drop (G) something', 'hold an item to drop it').replace('press its number', 'tap it in your bag') : s;
+const tt = s => pad ? s.replace(/\b(Tap|Hit|Give) R\b/gi, `$1 ${pad.y}`).replace(/\bR helps/, `${pad.y} helps`).replace(/Hold F\b/gi, `Hold ${pad.rb}`).replace(/\bSpace\b/g, pad.rt).replace(/\bShift\b/g, pad.lt).replace(/Hold W\b/, 'Push the left stick up').replace('Aim with the mouse', 'Aim with the right stick').replace('Press Q', `Press ${pad.y}`).replace('drop (G) something', 'pick an item with the D-pad and press down to drop it').replace('press its number', 'pick it with the D-pad and press up') : touch ? s.replace(/\b(Tap|Hit|Give) R\b/gi, '$1 Start').replace(/^R helps/, 'Start helps').replace(/\bR helps/, 'Start helps').replace(/Hold F\b/gi, 'Hold Fire').replace(/\bSpace\b/g, 'Faster').replace(/\bShift\b/g, 'Slower').replace(/Hold W\b/, 'Push the stick up').replace('Aim with the mouse', 'Drag to aim').replace('Press Q', 'Tap Swap').replace('drop (G) something', 'hold an item to drop it').replace('press its number', 'tap it in your bag') : s;
 function alertMsg(t, bad, s = 2.6) { t = tt(t); $('alert').textContent = t; $('alert').className = bad ? 'bad' : ''; alertT = s; }
 function say(t, s = 4.5) { if (hosting() && mode === 'fly') cast('say', t); $('line').textContent = tt(t); $('talk').hidden = false; talkT = s; }
 function once(k, t) { if (!tips[k]) { tips[k] = 1; say(t, 6); } }
@@ -787,7 +795,7 @@ const idle = () => { for (const k in K) K[k] = false; stickOff(); drag = null; }
 const aiming = () => looking() && !paused;
 let relock = 0;
 function lock(again) { // browsers refuse for about a second after Esc, so try once more
-  clearTimeout(relock); if (touch || !aiming() || document.pointerLockElement) return;
+  clearTimeout(relock); if (touch || pad || !aiming() || document.pointerLockElement || !cv.requestPointerLock) return;
   const no = () => { if (!again) relock = setTimeout(lock, 1400, true); };
   try { const r = gl.domElement.requestPointerLock(); if (r && r.catch) r.catch(no); } catch (e) { no(); }
 }
@@ -796,7 +804,7 @@ document.addEventListener('pointerlockchange', () => { if (!aiming()) unlock(); 
 const unlock = () => { if (document.pointerLockElement) document.exitPointerLock(); };
 addEventListener('keydown', e => {
   if (!playing() || e.metaKey || e.ctrlKey || e.altKey) return;
-  if (e.code === 'KeyP' || e.code === 'Escape') { if (!$('shop').hidden) $('leave').click(); else if (!e.repeat && $('over').hidden) pause(); else if (!e.repeat && paused) resume(); return; }
+  if (e.code === 'KeyP' || e.code === 'Escape') { if (!$('shop').hidden) $('leave').click(); else if (!e.repeat) breather(); return; }
   if (e.code === 'KeyE' && !$('shop').hidden && !e.repeat) return $('leave').click();
   if (paused) return;
   if (/Space|Arrow|Tab/.test(e.code)) e.preventDefault();
@@ -805,6 +813,7 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { K[e.code] = false; });
 addEventListener('blur', () => { for (const k in K) K[k] = false; });
+const breather = () => { if (!$('shop').hidden) $('leave').click(); else if ($('over').hidden) pause(); else if (paused && mode !== 'dead' && mode !== 'won') resume(); };
 function act(c) {
   if (c === 'KeyE') interact();
   if (c === 'KeyR' && mode === 'fly') crank();
@@ -818,6 +827,7 @@ function toss(i) {
   if (mode === 'foot' && S.bag[i]) { const [t] = S.bag.splice(i, 1), f = field(), x = ME.x - Math.sin(ME.yaw) * 1.6, z = ME.z - Math.cos(ME.yaw) * 1.6; if (guest()) ask('drop', t, r1(x), r1(z)); else drop(f, t, x, ground(ME.x, ME.z) + .1, z); beep(400, 250, .1); drawBag(); }
 }
 const cv = gl.domElement;
+addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && (!touch || pad)) { touch = true; usePad(null); document.body.classList.add('touch'); $('touch').hidden = false; } }, true); // a finger on a screen we took for a mouse
 cv.addEventListener('pointerdown', e => { if (!playing() || paused) return; if (e.pointerType === 'touch') { const r = cv.getBoundingClientRect(); if (skid.id === null && e.clientX < r.width * .42 && e.clientY > r.height * .38) { cv.setPointerCapture(e.pointerId); return stickOn(e, e.clientX, e.clientY); } drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; return; } if (looking()) { if (!document.pointerLockElement) { drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; lock(); } K.Fire = true; } else K.Fire = true; });
 addEventListener('pointerup', e => { if (drag && drag.id === e.pointerId) drag = null; if (e.pointerType !== 'touch') K.Fire = false; });
 addEventListener('pointermove', e => {
@@ -839,6 +849,60 @@ $('prompt').onclick = () => { if (!paused) act('KeyE'); };
 if (touch) { addEventListener('contextmenu', e => { if (playing()) e.preventDefault(); }); document.addEventListener('gesturestart', e => e.preventDefault()); }
 $('touch').hidden = !touch;
 const ax = (a, b) => (K[a] ? 1 : 0) - (K[b] ? 1 : 0);
+
+/* ---------- controllers ---------- */
+const padHeld = new Set(); let padStale = new Set(), padWas = [], padSlot = 0, padRun = false, navT = 0, navDir = '', padT = 0;
+function usePad(p) {
+  const on = !!p; if (!on && !pad) return; if (on && pad && pad.id === p.id) return;
+  const nin = on && /nintendo|switch|joy-?con|057e/i.test(p.id), sony = on && /sony|playstation|dualsense|dualshock|054c/i.test(p.id);
+  pad = on ? { id: p.id, a: nin ? 'B' : sony ? 'Cross' : 'A', x: nin ? 'Y' : sony ? 'Square' : 'X', y: nin ? 'X' : sony ? 'Triangle' : 'Y', rt: nin ? 'ZR' : sony ? 'R2' : 'RT', lt: nin ? 'ZL' : sony ? 'L2' : 'LT', rb: nin ? 'R' : sony ? 'R1' : 'RB' } : null;
+  document.body.classList.toggle('pad', on); if (on) unlock(); else { for (const k of padHeld) K[k] = false; padHeld.clear(); T.x = T.y = 0; }
+}
+const padBox = () => ['keys', 'over', 'shop', 'job', 'crew', 'opts'].map($).find(e => !e.hidden && (e.id !== 'over' || paused || mode === 'menu' || mode === 'dead' || mode === 'won'));
+function padTargets(box) { return [...(box || document.body).querySelectorAll('button,input,a[href]')].filter(e => !e.disabled && e.offsetParent !== null && (box || !e.closest('#hud,.dlg'))); }
+function padMove(box, dir) {
+  const l = padTargets(box), c = document.activeElement; if (!l.length) return; if (!l.includes(c)) return focusOn(box ? l.find(e => e.getAttribute('aria-pressed') === 'true') || l[0] : $('play'));
+  if (c.type === 'range' && (dir === 'left' || dir === 'right')) { c[dir === 'left' ? 'stepDown' : 'stepUp'](); c.dispatchEvent(new Event('input', { bubbles: true })); c.dispatchEvent(new Event('change', { bubbles: true })); return; }
+  const a = c.getBoundingClientRect(), h = dir === 'left' || dir === 'right', s = dir === 'left' || dir === 'up' ? -1 : 1; let best = null, bd = 1e9;
+  for (const e of l) { if (e === c) continue; const b = e.getBoundingClientRect(), along = h ? (s > 0 ? b.left - a.right : a.left - b.right) : (s > 0 ? b.top - a.bottom : a.top - b.bottom); if (along < -4) continue;
+    const side = h ? Math.max(0, b.top - a.bottom, a.top - b.bottom) : Math.max(0, b.left - a.right, a.left - b.right), off = h ? Math.abs(b.top + b.bottom - a.top - a.bottom) : Math.abs(b.left - a.left); if (h && side > 0) continue; const d = along + side * 3 + off * .1; if (d < bd) { bd = d; best = e; } }
+  if (best) focusOn(best); else if (!h) (box ? box.firstElementChild : window).scrollBy(0, s * 120);
+}
+function focusOn(e) { e.focus(); if (e.scrollIntoView) e.scrollIntoView({ block: 'nearest' }); }
+// letters to pick from, for typing a name or crew code without a keyboard
+let typing = null;
+function typeOn(i) { typing = i; $('keyt').textContent = i.id === 'code' ? 'Crew code' : 'Your name'; $('keyv').textContent = i.value || ' '; $('keys').hidden = false; $('keyg').querySelector('button').focus(); }
+$('keyg').innerHTML = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'].map(c => `<button>${c}</button>`).join('');
+$('keyg').onclick = e => { const b = e.target.closest('button'); if (b && typing && typing.value.length < typing.maxLength) { typing.value += typing.id === 'nick' && typing.value ? b.textContent.toLowerCase() : b.textContent; $('keyv').textContent = typing.value; } };
+$('keydel').onclick = () => { typing.value = typing.value.slice(0, -1); $('keyv').textContent = typing.value || ' '; };
+$('keyok').onclick = () => { $('keys').hidden = true; typing.dispatchEvent(new Event('input', { bubbles: true })); typing.dispatchEvent(new Event('change', { bubbles: true })); typing.focus(); };
+function pollPad(t) {
+  if (!navigator.getGamepads) return; let p = null; try { for (const g of navigator.getGamepads()) if (g && g.connected !== false && g.buttons.length > 9) { const used = g.buttons.some(b => b.pressed) || g.axes.slice(0, 4).some(v => Math.abs(v) > .5); if (used || (pad && pad.id === g.id && !p)) p = g; if (used) break; } } catch (e) { return; }
+  const dt = Math.min(.05, (t - padT) / 1000 || 0); padT = t; if (!p) { if (pad) usePad(null); return; } usePad(p);
+  const B = i => { const b = p.buttons[i]; return !!b && (b.pressed || b.value > .4); }, dead = v => Math.abs(v = v || 0) < .18 ? 0 : (v - Math.sign(v) * .18) / .82, now = p.buttons.map((_, i) => B(i)), hit = i => now[i] && !padWas[i], lx = dead(p.axes[0]), ly = dead(p.axes[1]), box = padBox();
+  if (!playing() || paused || box) {
+    for (const k of padHeld) K[k] = false; padHeld.clear(); if (playing()) T.x = T.y = 0; padStale = new Set(now.map((v, i) => v ? i : -1)); padRun = false;
+    const d = now[12] || ly < -.5 ? 'up' : now[13] || ly > .5 ? 'down' : now[14] || lx < -.5 ? 'left' : now[15] || lx > .5 ? 'right' : '';
+    if (d && (d !== navDir || t > navT)) { padMove(box, d); navT = t + (d === navDir ? 130 : 380); } navDir = d;
+    const ry = dead(p.axes[3]); if (ry) (box ? box.firstElementChild : window).scrollBy(0, ry * 900 * dt);
+    if (hit(0)) { const e = document.activeElement; if (!padTargets(box).includes(e)) padMove(box, 'down'); else if (/^(nick|code)$/.test(e.id)) typeOn(e); else e.click(); }
+    else if (hit(1) && box) { const b = box.querySelector('#keyok,#leave,#jobx,#crewx,#optx'); if (b) b.click(); else if (playing() && paused) resume(); }
+    else if (hit(9) && playing() && box && box.id !== 'keys') breather();
+  } else {
+    for (const i of padStale) if (!now[i]) padStale.delete(i);
+    const on = i => now[i] && !padStale.has(i), fly = mode === 'fly', want = new Set(), put = (i, k) => { if (on(i)) want.add(k); };
+    put(2, 'KeyE'); put(3, fly || mode === 'ride' ? 'KeyR' : 'KeyQ'); if (mode === 'ride') put(4, 'KeyQ');
+    if (fly) { put(7, 'Space'); put(6, 'ShiftLeft'); put(5, 'Fire'); put(0, 'Fire'); } else { put(7, 'Fire'); put(5, 'Fire'); put(0, 'Space'); put(6, 'ShiftLeft'); if (hit(10)) padRun = !padRun; if (Math.hypot(lx, ly) < .3) padRun = false; if (padRun) want.add('ShiftLeft'); }
+    for (const k of [...padHeld]) if (!want.has(k)) { K[k] = false; padHeld.delete(k); } for (const k of want) if (!padHeld.has(k)) { padHeld.add(k); K[k] = true; act(k); }
+    if (skid.id === null) { T.x = lx; T.y = -ly; T.run = false; }
+    if (looking()) { const e = v => v * (.35 + .65 * Math.abs(v)); ME.yaw -= e(dead(p.axes[2])) * 3.1 * sens() * dt; ME.pitch = clamp(ME.pitch - e(dead(p.axes[3])) * 2 * sens() * dt, -1.4, 1.4); }
+    const n = S.slots || 6; if (hit(15)) padSlot = (padSlot + 1) % n; if (hit(14)) padSlot = (padSlot + n - 1) % n; if (padSlot >= n) padSlot = 0; if (hit(12)) act('Digit' + (padSlot + 1)); if (hit(13)) toss(padSlot);
+    if (hit(9) || hit(8)) breather();
+  }
+  padWas = now; [...$('bag').children].forEach((b, i) => b.classList.toggle('pick', i === padSlot));
+}
+// on a console the B button also means "back a page": stay in the game instead
+addEventListener('popstate', () => { if (!playing()) return; history.pushState({ rb: 1 }, ''); if (!paused) breather(); });
 
 /* ---------- helpers ---------- */
 const field = (z = mode === 'fly' ? P.z : ME.z) => siteAt(z);
@@ -874,7 +938,7 @@ function begin(from, menuNext) {
   openGame(); setMode('foot'); drawBag(); drawGun(); fit(); if (!menuNext) lock(); alertMsg(`${dif().n}. Seed ${map + 1} of 10`, false, 4);
   say(S.at ? "Back on our feet. Let's get her fueled up." : "There's the front line, kid. Grab those fuel cans. This old bird's our only way out.", 8);
 }
-function openGame() { if (touch && !ipad && !document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); document.body.classList.add('playing'); scrollTo(0, 0); $('hud').hidden = false; $('over').hidden = $('shop').hidden = $('crew').hidden = $('job').hidden = true; idle(); paused = false; }
+function openGame() { if (pad || xbox) history.pushState({ rb: 1 }, ''); if ((touch || xbox) && !ipad && !tesla && !nintendo && !document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); document.body.classList.add('playing'); scrollTo(0, 0); $('hud').hidden = false; $('over').hidden = $('shop').hidden = $('crew').hidden = $('job').hidden = true; idle(); paused = false; }
 function clearAir() { for (const l of [jets, shots, flak]) l.forEach(o => scene.remove(o.m)); jets = []; shots = []; flak = []; }
 function setMode(m) { mode = m; const up = m === 'fly' || m === 'ride'; hands.visible = looking(); $('hud').classList.toggle('inplane', up); $('panel').hidden = !up; $('cross').hidden = !looking(); $('body').hidden = m === 'fly'; K.Fire = false; }
 let manned = true;
@@ -1028,14 +1092,14 @@ function foot(dt) {
   if (!near && f.trader && Math.hypot(ME.x - f.trader.x - 3, ME.z - f.trader.z) < 5.5) near = { k: 'shop', t: 'Buy and sell' };
   if (!near && f.folk) for (const p of f.folk) if (Math.hypot(ME.x - p.x, ME.z - p.z) < 2.8) near = { k: 'talk', p, t: 'Talk' };
   if (!near && Math.hypot(ME.x - P.x, ME.z - P.z) < 6.5) near = { k: 'plane', t: guest() ? 'Climb on the wing' : 'Climb in' };
-  $('prompt').textContent = near ? (touch ? near.t : `E: ${near.t}`) : '';
+  $('prompt').textContent = near ? (pad ? `${pad.x}: ${near.t}` : touch ? near.t : `E: ${near.t}`) : '';
   shoot(dt, f, eye, dir, s, c);
   // night raids
   if (!guest() && f.kind !== 'city' && f.kind !== 'town' && night() > .6 && Math.abs(ME.z - f.z) < 300) { raidT -= dt; if (raidT < 0) { raidT = R(20, 30) - S.at; if (f.foes.filter(e => !e.dead).length < 9) { const a = R(6.28); for (let k = 0; k < 2 + (S.at > 2) + dif().raid; k++) { foe(f, ME.x + Math.cos(a) * 62 + k * 3, ME.z + Math.sin(a) * 62, false); f.foes[f.foes.length - 1].st = 'fight'; } alertMsg('Night raid!', true); once('raid', 'They come out after dark. Watch your back!'); } } }
 }
 function shoot(dt, f, eye, dir, s, c) {
   ME.cd -= dt; const gun = GUNS[S.guns[S.gun]];
-  if (touch && K.Fire && !gun.melee) { let best = .985, to = null; const see = (q, wall) => { const d = q.clone().sub(eye), l = d.length(); d.divideScalar(l); const c = d.dot(dir); if (c > best && l < 420 && (!wall || ray(eye, d, l, f) >= l - .6)) { best = c; to = d; } };
+  if ((touch || pad) && K.Fire && !gun.melee) { let best = .985, to = null; const see = (q, wall) => { const d = q.clone().sub(eye), l = d.length(); d.divideScalar(l); const c = d.dot(dir); if (c > best && l < 420 && (!wall || ray(eye, d, l, f) >= l - .6)) { best = c; to = d; } };
     for (const e of f.foes) if (!e.dead) see(V(e.x, ground(e.x, e.z) + 1.3 * (e.big ? 1.35 : 1), e.z), 1); for (const j of jets) see(j.m.position, 0); if (to) dir = to; }
   if ((K.Fire || K.KeyF) && ME.cd < 0) {
     const dry = !gun.melee && S.ammo < 1; ME.cd = gun.cd * (is('gun') ? .75 : 1); ME.kick = 1;
@@ -1079,7 +1143,7 @@ function foes(dt, f) {
 }
 
 function riding(dt) {
-  const q = seatPos(seatOf(net.me)), y = P.yaw + ME.yaw; ME.x = q.x; ME.y = q.y; ME.z = q.z; ME.run = 0; ME.yaw += ax('ArrowLeft', 'ArrowRight') * 2.3 * sens() * dt; ME.pitch = clamp(ME.pitch + (ax('ArrowUp', 'ArrowDown') + 0) * 1.4 * dt, -1.4, 1.4); if (touch) { ME.yaw -= T.x * 2 * dt; ME.pitch = clamp(ME.pitch + T.y * 1.4 * dt, -1.4, 1.4); }
+  const q = seatPos(seatOf(net.me)), y = P.yaw + ME.yaw; ME.x = q.x; ME.y = q.y; ME.z = q.z; ME.run = 0; ME.yaw += ax('ArrowLeft', 'ArrowRight') * 2.3 * sens() * dt; ME.pitch = clamp(ME.pitch + (ax('ArrowUp', 'ArrowDown') + 0) * 1.4 * dt, -1.4, 1.4); if (touch && !pad) { ME.yaw -= T.x * 2 * dt; ME.pitch = clamp(ME.pitch + T.y * 1.4 * dt, -1.4, 1.4); }
   const s = Math.sin(y), c = Math.cos(y); shoot(dt, field(), V(ME.x, ME.y + 1.4, ME.z), V(-s * Math.cos(ME.pitch), Math.sin(ME.pitch), -c * Math.cos(ME.pitch)), s, c);
 }
 /* ---------- co-op ----------
@@ -1318,8 +1382,8 @@ function hud(dt) {
   $('cash').textContent = '$' + S.money; $('ammo').textContent = S.ammo; $('gname').textContent = mode === 'fly' ? (S.up.belt ? "Grandpa's machine gun" : "Grandpa's shotgun") : GUNS[S.guns[S.gun]].n; $('hud').classList.toggle('dead', !P.on); $('hud').classList.toggle('flying', mode === 'fly');
   if ($('hpn').dataset.j !== S.job) { $('hpn').dataset.j = S.job; $('hpn').textContent = `Health (${JOBS[S.job].n.toLowerCase()})`; }
   $('hpb').style.width = clamp(S.hp, 0, 100) + '%'; $('hurt').style.opacity = hurt; hurt = Math.max(0, hurt - dt * 1.6);
-  $('goal').textContent = mode === 'foot' ? (S.fuel < 60 ? `Tank is ${Math.round(S.fuel)}% full. Find fuel cans and pour them in` : `Tank is ${Math.round(S.fuel)}% full. Climb in when you're ready`) : mode === 'fly' && P.ground && P.v < 3 && P.air > 1 ? touch ? '' : 'Press E to climb out' : '';
-  if (mode === 'fly' || mode === 'ride') { $('prompt').textContent = P.ground && P.v < 3 && touch ? 'Climb out' : ''; needle('speed', P.v / 80); needle('alt', Math.max(0, P.y - 1.9) / 270); needle('fuel', S.fuel / cap()); needle('heat', P.heat / 105); bar('thr', P.thr * 100); bar('eng', S.eng); bar('hull', S.hull); }
+  $('goal').textContent = mode === 'foot' ? (S.fuel < 60 ? `Tank is ${Math.round(S.fuel)}% full. Find fuel cans and pour them in` : `Tank is ${Math.round(S.fuel)}% full. Climb in when you're ready`) : mode === 'fly' && P.ground && P.v < 3 && P.air > 1 ? pad ? `Press ${pad.x} to climb out` : touch ? '' : 'Press E to climb out' : '';
+  if (mode === 'fly' || mode === 'ride') { $('prompt').textContent = P.ground && P.v < 3 && touch && !pad ? 'Climb out' : ''; needle('speed', P.v / 80); needle('alt', Math.max(0, P.y - 1.9) / 270); needle('fuel', S.fuel / cap()); needle('heat', P.heat / 105); bar('thr', P.thr * 100); bar('eng', S.eng); bar('hull', S.hull); }
   beacon.position.set(nx.x + 42, 0, nx.z + 60); beacon.visible = playing() && nx.z - z > -2200;
   const m1 = marker($('mark'), nx, nx.name, 230, z, x), tw = TOWNS.find(t => t.z < z && t.z > nx.z - 1);
   if (tw) marker($('mark2'), tw, `${tw.name} (${tw.kind === 'town' ? 'store' : 'empty'})`, 190, z, x, m1); else $('mark2').hidden = true;
@@ -1368,11 +1432,15 @@ function tick(dt) {
   light(); if (mode !== 'menu') hud(dt);
 }
 let slow = 0, fast = 0; // lower the resolution if this computer is struggling
-function pace(ms) { if (ms > 200 || document.hidden) return; if (ms > 30) slow++; else fast++; if (slow + fast > 90) { if (slow > 55 && gl.getPixelRatio() > .8) { gl.setPixelRatio(Math.max(.75, gl.getPixelRatio() * .8)); fit(); } slow = fast = 0; } }
-function loop(t) { pace(t - last); requestAnimationFrame(loop); const dt = Math.min(.05, (t - last) / 1000); last = t; if (dt <= 0 || (mode === 'menu' && scrollY > innerHeight)) return; tick(dt); gl.render(scene, cam); }
+// after that, give up shadows, then grass and a little more sharpness
+function pace(ms) {
+  if (ms > 200 || document.hidden) return; if (ms > 30) slow++; else fast++; if (slow + fast <= 90) return; const bad = slow > 55; slow = fast = 0; if (!bad || plainer) return;
+  const r = gl.getPixelRatio(); if (r > .8) gl.setPixelRatio(Math.max(.75, r * .8)); else if (thrift < 1) { thrift = 1; sun.castShadow = false; } else if (thrift < 2) { thrift = 2; turf.visible = false; gl.setPixelRatio(.6); } else return; fit();
+}
+function loop(t) { pace(t - last); requestAnimationFrame(loop); pollPad(t); const dt = Math.min(.05, (t - last) / 1000); last = t; if (dt <= 0 || (mode === 'menu' && scrollY > innerHeight)) return; tick(dt); gl.render(scene, cam); }
 document.addEventListener('visibilitychange', () => { if (document.hidden) bankNow(); if (document.hidden && playing()) { idle(); if (!paused && !net) pause(); } });
 $('play').onclick = () => pickJob(() => begin()); $('mute').onclick = () => { mute(); $('mute').blur(); }; $('pauseb').onclick = () => { if (!paused) pause(); };
 $('play').disabled = false; $('play').textContent = 'Play'; menu(); requestAnimationFrame(loop);
 drawJobs();
-window.rustbird = { get map() { return map; }, set nextMap(n) { nextMap = n; }, trees, ground, wreckCount: () => scene.children.length, cam, opt, get gain() { return master && master.gain.value; }, get calls() { return gl.info.render.calls; }, gl, get bank() { return bank; }, get S() { return S; }, P, ME, K, T, FIELDS, SITES, tick, act, get mode() { return mode; }, get net() { return net; }, get avatars() { return avatars; }, startCrew, joinCrew, get lobby() { return lobby; }, get jets() { return jets; }, get near() { return near; }, draw: () => gl.render(scene, cam) };
+window.rustbird = { get map() { return map; }, set nextMap(n) { nextMap = n; }, trees, ground, wreckCount: () => scene.children.length, cam, opt, get gain() { return master && master.gain.value; }, get calls() { return gl.info.render.calls; }, gl, get pad() { return pad; }, get touch() { return touch; }, get thrift() { return thrift; }, pace, get paused() { return paused; }, get bank() { return bank; }, get S() { return S; }, P, ME, K, T, FIELDS, SITES, tick, act, get mode() { return mode; }, get net() { return net; }, get avatars() { return avatars; }, startCrew, joinCrew, get lobby() { return lobby; }, get jets() { return jets; }, get near() { return near; }, draw: () => gl.render(scene, cam) };
 })();

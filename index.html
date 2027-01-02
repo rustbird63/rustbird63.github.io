@@ -26,9 +26,9 @@ button:disabled{opacity:.45;cursor:default}
 .band{padding:clamp(40px,6vw,84px) max(5vw,16px)}.in{max-width:1240px;margin:auto}
 
 #hero{position:relative;height:100vh;height:100svh;min-height:560px;overflow:hidden}
-#stage{position:absolute;inset:0;background:linear-gradient(#35405e,#f0804a)}
+#stage{position:absolute;top:0;right:0;bottom:0;left:0;background:linear-gradient(#35405e,#f0804a)}
 #stage canvas{display:block;width:100%;height:100%;touch-action:none}
-#site{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:20px max(5vw,16px) 34px;pointer-events:none}
+#site{position:absolute;top:0;right:0;bottom:0;left:0;display:flex;flex-direction:column;justify-content:space-between;padding:20px max(5vw,16px) 34px;pointer-events:none}
 #site>*{pointer-events:auto}
 nav{display:flex;gap:22px;flex-wrap:wrap;align-items:center;font-weight:700}
 nav a{color:var(--paper);text-decoration:none;padding:10px 0;text-shadow:0 1px 5px #0008}nav a:hover{text-decoration:underline}
@@ -55,9 +55,9 @@ footer{background:var(--ink);padding:26px max(5vw,16px);font-size:15px}
 
 /* in game */
 body.playing{overflow:hidden}
-body.playing #hero{position:fixed;inset:0;height:100%;min-height:0;z-index:5}
+body.playing #hero{position:fixed;top:0;right:0;bottom:0;left:0;height:100%;min-height:0;z-index:5}
 body.playing #site,body.playing .band,body.playing footer{display:none}
-#hud{position:absolute;inset:0;pointer-events:none;user-select:none;-webkit-user-select:none;text-shadow:0 1px 3px #000c;font-weight:600}
+#hud{position:absolute;top:0;right:0;bottom:0;left:0;pointer-events:none;user-select:none;-webkit-user-select:none;text-shadow:0 1px 3px #000c;font-weight:600}
 #hud button{pointer-events:auto}
 #track{position:absolute;top:14px;left:50%;transform:translateX(-50%);width:min(560px,calc(100% - 130px));height:34px}
 #track i{position:absolute;top:9px;height:6px;border-radius:3px;left:0;right:0;background:#0009}
@@ -100,8 +100,8 @@ body.playing #site,body.playing .band,body.playing footer{display:none}
 #talk{position:absolute;left:16px;bottom:78px;display:flex;gap:10px;align-items:center;background:var(--paper);color:var(--ink);text-shadow:none;border-radius:8px;padding:8px 14px 8px 8px;max-width:min(370px,calc(100% - 32px));line-height:1.25}
 .inplane #talk{bottom:clamp(120px,20vw,158px);left:50%;transform:translateX(-50%);width:max-content}
 #talk svg{width:44px;flex:none}
-#hurt{position:absolute;inset:0;box-shadow:inset 0 0 130px 30px #d32a12;opacity:0;transition:opacity .4s}
-#touch{position:absolute;inset:0}
+#hurt{position:absolute;top:0;right:0;bottom:0;left:0;box-shadow:inset 0 0 130px 30px #d32a12;opacity:0;transition:opacity .4s}
+#touch{position:absolute;top:0;right:0;bottom:0;left:0}
 #stick{position:absolute;left:22px;bottom:150px;width:124px;height:124px;border-radius:50%;background:#0005;border:2px solid #fff6;pointer-events:auto;touch-action:none}
 #stick i{position:absolute;left:37px;top:37px;width:50px;height:50px;border-radius:50%;background:#fffb}
 #btns{position:absolute;right:12px;bottom:130px;width:166px;height:176px}
@@ -111,7 +111,7 @@ body.playing #site,body.playing .band,body.playing footer{display:none}
 #btns .slow,#btns .jump{right:98px;bottom:0}#btns .up{right:98px;bottom:76px}#btns .swap{right:10px;bottom:98px}
 #btns .start{right:3px;bottom:96px;width:78px;height:78px;font-size:17px;background:var(--paint);color:var(--ink);display:none}
 .inplane.dead #btns .start{display:block}.inplane #btns .jump,.flying #btns .swap,.inplane.dead #btns .swap,#hud:not(.flying) #btns .up,#hud:not(.flying) #btns .slow{display:none}
-.dlg{position:absolute;inset:0;display:grid;place-items:center;background:#1d1512b5;padding:14px;overflow:auto;z-index:9}
+.dlg{position:absolute;top:0;right:0;bottom:0;left:0;display:grid;place-items:center;background:#1d1512b5;padding:14px;overflow:auto;z-index:9}
 .dlg>div{background:var(--paper);color:var(--ink);border-radius:12px;padding:clamp(18px,3vw,32px);width:min(660px,100%);display:grid;gap:16px;max-height:100%;overflow:auto}
 .dlg h2{font-size:clamp(28px,5vw,42px)}
 #codebox{flex-wrap:nowrap}#code{text-transform:uppercase}#op input{margin-top:12px}#crews{display:grid;gap:10px}#crews:empty{display:none}label{font-weight:700;margin-bottom:-10px}
@@ -169,6 +169,9 @@ body.playing #hero{height:100vh;height:100dvh}
 @media(max-height:480px) and (max-width:620px){.touch #bag{gap:3px}.touch #hud:not(.inplane) #bag button{width:35px;height:40px}.touch #panel svg{width:46px}.touch #btns .slow,.touch #btns .jump,.touch #btns .up{right:92px;width:60px;height:60px}.touch #stick{left:12px}.touch #cash{top:62px}.touch #hud.inplane #bag{top:94px}.touch #body,.touch #hud.inplane:not(.flying) #body{top:92px}.touch #hud.inplane:not(.flying) #bag{top:130px;grid-template-columns:repeat(8,30px)}.touch #hud.inplane:not(.flying) #bag button{width:30px;height:36px}.touch #hud:not(.inplane) #goal{top:130px}.touch #talk,.touch #hud.inplane #talk{left:200px;transform:none;max-width:250px}}
 @media(min-height:481px) and (min-width:621px){.touch #hud.inplane #bag{top:135px;transform:none;display:grid;grid-template-columns:repeat(2,52px)}.touch #hud.inplane #gun{bottom:325px}.touch #hud.inplane:not(.flying) #body{bottom:290px}}
 @media(max-height:480px) and (min-width:760px){.touch .conds{display:grid;width:92px;gap:3px;font-size:12px}.touch .conds .bar{height:7px}}
+.pad #touch{display:none!important}.pad :focus{outline:4px solid var(--paint);outline-offset:3px}.pad .dlg :focus{outline-color:#a5402a}.pad #bag .pick{outline:3px solid #fff;outline-offset:2px}
+@media(min-width:1500px){.tv :is(#track,#cash,#goal,#mates,#topr,#alert,#prompt,#talk,#bag,#body,#gun,#panel),.tv .dlg>div{zoom:1.45}}
+.pad #prompt{pointer-events:none}#keys{z-index:60}#keyv{min-height:1.5em;font-size:26px;font-weight:700;letter-spacing:.08em;margin:8px 0 12px}#keyg{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:6px;margin-bottom:14px}#keyg button{padding:10px 0;box-shadow:none;background:#f1dcb4}
 </style>
 </head>
 <body>
@@ -213,6 +216,7 @@ body.playing #hero{height:100vh;height:100dvh}
   <div id="opts" class="dlg" role="dialog" aria-modal="true" aria-labelledby="opth" hidden><div><h2 id="opth">Settings</h2>
     <div class="opt"><label for="o-vol">Sound</label><output id="v-vol" for="o-vol"></output><input id="o-vol" type="range" min="0" max="100" step="5"></div><div class="opt"><label for="o-sens">Look sensitivity</label><output id="v-sens" for="o-sens"></output><input id="o-sens" type="range" min="20" max="300" step="10"><small>How fast you turn with the mouse, arrow keys or your thumb.</small></div><div class="opt"><label for="o-fov">Field of view (FOV)</label><output id="v-fov" for="o-fov"></output><input id="o-fov" type="range" min="60" max="100" step="1"><small>Higher shows more around you. Lower zooms in.</small></div>
     <div class="row"><button id="optx">Done</button><button id="optr" class="alt">Reset</button></div></div></div>
+  <div id="keys" class="dlg" hidden><div><h2 id="keyt">Your name</h2><p id="keyv"></p><div id="keyg"></div><div class="row"><button id="keyok">Done</button><button id="keydel" class="alt">Delete</button></div></div></div>
   <div id="job" class="dlg" hidden><div><h2 id="lvlh">Pick a difficulty</h2><div id="lvls" class="lvls" role="group" aria-labelledby="lvlh"></div><p id="lvlsd" class="lvld" aria-live="polite"></p><h2>Pick your class to start</h2><p id="savings"></p><div id="jobs" class="jobs"></div><div class="row"><button id="jobx" class="alt">Back</button></div></div></div>
 </section>
 
@@ -269,12 +273,14 @@ body.playing #hero{height:100vh;height:100dvh}
       <dt><kbd>Q</kbd><kbd>G</kbd></dt><dd>Swap weapon, drop last item (or hold a bag item)</dd>
       <dt><kbd>P</kbd><kbd>M</kbd></dt><dd>Pause, sound</dd></dl></div>
   </div>
-  <p style="margin-top:28px">On a phone or tablet, put your left thumb anywhere on the left to move, and push it far to run. Drag on the right to look around. Keep a finger on Fire and drag to aim. Tap the yellow button to pick up, trade or climb in. Tap an item to use it, or hold it to drop it. Turning the phone sideways gives you a wider view.</p>
+  <p style="margin-top:28px"><b>With a controller:</b> plug one in or use your console's, and press any button. Left stick moves and steers, right stick looks. On foot, RT shoots, LT runs, A jumps, X picks up, trades and boards, and Y swaps weapons. In the plane, RT and LT are the throttle, RB or A fires, Y restarts the engine and X climbs out. The D-pad picks a bag item: up uses it, down drops it. Menu pauses. On an Xbox, if the stick moves a mouse pointer, hold the Menu button to switch to the controller.</p>
+  <p style="margin-top:12px">In a car, play only while parked.</p>
+  <p style="margin-top:12px">On a phone or tablet, put your left thumb anywhere on the left to move, and push it far to run. Drag on the right to look around. Keep a finger on Fire and drag to aim. Tap the yellow button to pick up, trade or climb in. Tap an item to use it, or hold it to drop it. Turning the phone sideways gives you a wider view.</p>
 </div></section>
 <footer>Rustbird '63 is a fan-made game inspired by Dead Rails. It is not connected to Roblox. The country and the war are made up.</footer>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="p2p.js?v=12"></script>
-<script src="flat.js?v=12"></script>
-<script src="game.js?v=12"></script>
+<script src="p2p.js?v=13"></script>
+<script src="flat.js?v=13"></script>
+<script src="game.js?v=13"></script>
 </body>
 </html>
