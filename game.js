@@ -792,8 +792,8 @@ const K = {}, T = { x: 0, y: 0 }, skid = { id: null, x: 0, y: 0 };
 let drag = null;
 const playing = () => mode === 'fly' || mode === 'foot' || mode === 'ride' || mode === 'down', looking = () => mode === 'foot' || mode === 'ride';
 const idle = () => { for (const k in K) K[k] = false; stickOff(); drag = null; };
-const aiming = () => looking() && !paused;
-let relock = 0;
+const aiming = () => looking() && !paused && !chatting;
+let relock = 0, chatting = false;
 function lock(again) { // browsers refuse for about a second after Esc, so try once more
   clearTimeout(relock); if (touch || pad || !aiming() || document.pointerLockElement || !cv.requestPointerLock) return;
   const no = () => { if (!again) relock = setTimeout(lock, 1400, true); };
@@ -803,7 +803,9 @@ function lock(again) { // browsers refuse for about a second after Esc, so try o
 document.addEventListener('pointerlockchange', () => { if (!aiming()) unlock(); });
 const unlock = () => { if (document.pointerLockElement) document.exitPointerLock(); };
 addEventListener('keydown', e => {
+  if (chatting) { if (e.code === 'Escape') { e.preventDefault(); shutChat(); } return; }
   if (!playing() || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (net && !paused && !e.repeat && (e.code === 'KeyT' || e.code === 'Enter') && !(e.target.closest && e.target.closest('button'))) { e.preventDefault(); return openChat(); }
   if (e.code === 'KeyP' || e.code === 'Escape') { if (!$('shop').hidden) $('leave').click(); else if (!e.repeat) breather(); return; }
   if (e.code === 'KeyE' && !$('shop').hidden && !e.repeat) return $('leave').click();
   if (paused) return;
@@ -828,10 +830,10 @@ function toss(i) {
 }
 const cv = gl.domElement;
 addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && (!touch || pad)) { touch = true; usePad(null); document.body.classList.add('touch'); $('touch').hidden = false; } }, true); // a finger on a screen we took for a mouse
-cv.addEventListener('pointerdown', e => { if (!playing() || paused) return; if (e.pointerType === 'touch') { const r = cv.getBoundingClientRect(); if (skid.id === null && e.clientX < r.width * .42 && e.clientY > r.height * .38) { cv.setPointerCapture(e.pointerId); return stickOn(e, e.clientX, e.clientY); } drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; return; } if (looking()) { if (!document.pointerLockElement) { drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; lock(); } K.Fire = true; } else K.Fire = true; });
+cv.addEventListener('pointerdown', e => { if (!playing() || paused) return; if (chatting) shutChat(); if (e.pointerType === 'touch') { const r = cv.getBoundingClientRect(); if (skid.id === null && e.clientX < r.width * .42 && e.clientY > r.height * .38) { cv.setPointerCapture(e.pointerId); return stickOn(e, e.clientX, e.clientY); } drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; return; } if (looking()) { if (!document.pointerLockElement) { drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; lock(); } K.Fire = true; } else K.Fire = true; });
 addEventListener('pointerup', e => { if (drag && drag.id === e.pointerId) drag = null; if (e.pointerType !== 'touch') K.Fire = false; });
 addEventListener('pointermove', e => {
-  if (!looking() || paused) return; let dx = 0, dy = 0, k = .0024;
+  if (!looking() || paused || chatting) return; let dx = 0, dy = 0, k = .0024;
   if (document.pointerLockElement) { dx = e.movementX; dy = e.movementY; } else if (drag && drag.id === e.pointerId) { dx = e.clientX - drag.x; dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; k = .006; }
   k *= sens(); ME.yaw -= clamp(dx, -200, 200) * k; ME.pitch = clamp(ME.pitch - clamp(dy, -200, 200) * k, -1.4, 1.4);
 });
@@ -855,10 +857,10 @@ const padHeld = new Set(); let padStale = new Set(), padWas = [], padSlot = 0, p
 function usePad(p) {
   const on = !!p; if (!on && !pad) return; if (on && pad && pad.id === p.id) return;
   const nin = on && /nintendo|switch|joy-?con|057e/i.test(p.id), sony = on && /sony|playstation|dualsense|dualshock|054c/i.test(p.id);
-  pad = on ? { id: p.id, a: nin ? 'B' : sony ? 'Cross' : 'A', x: nin ? 'Y' : sony ? 'Square' : 'X', y: nin ? 'X' : sony ? 'Triangle' : 'Y', rt: nin ? 'ZR' : sony ? 'R2' : 'RT', lt: nin ? 'ZL' : sony ? 'L2' : 'LT', rb: nin ? 'R' : sony ? 'R1' : 'RB' } : null;
+  pad = on ? { id: p.id, a: nin ? 'B' : sony ? 'Cross' : 'A', x: nin ? 'Y' : sony ? 'Square' : 'X', y: nin ? 'X' : sony ? 'Triangle' : 'Y', rt: nin ? 'ZR' : sony ? 'R2' : 'RT', v: nin ? 'Minus' : sony ? 'Share' : 'View', lt: nin ? 'ZL' : sony ? 'L2' : 'LT', rb: nin ? 'R' : sony ? 'R1' : 'RB' } : null;
   document.body.classList.toggle('pad', on); if (on) unlock(); else { for (const k of padHeld) K[k] = false; padHeld.clear(); T.x = T.y = 0; }
 }
-const padBox = () => ['keys', 'over', 'shop', 'job', 'crew', 'opts'].map($).find(e => !e.hidden && (e.id !== 'over' || paused || mode === 'menu' || mode === 'dead' || mode === 'won'));
+const padBox = () => ['keys', 'over', 'shop', 'job', 'crew', 'opts', 'chat'].map($).find(e => !e.hidden && (e.id !== 'over' || paused || mode === 'menu' || mode === 'dead' || mode === 'won'));
 function padTargets(box) { return [...(box || document.body).querySelectorAll('button,input,a[href]')].filter(e => !e.disabled && e.offsetParent !== null && (box || !e.closest('#hud,.dlg'))); }
 function padMove(box, dir) {
   const l = padTargets(box), c = document.activeElement; if (!l.length) return; if (!l.includes(c)) return focusOn(box ? l.find(e => e.getAttribute('aria-pressed') === 'true') || l[0] : $('play'));
@@ -871,11 +873,11 @@ function padMove(box, dir) {
 function focusOn(e) { e.focus(); if (e.scrollIntoView) e.scrollIntoView({ block: 'nearest' }); }
 // letters to pick from, for typing a name or crew code without a keyboard
 let typing = null;
-function typeOn(i) { typing = i; $('keyt').textContent = i.id === 'code' ? 'Crew code' : 'Your name'; $('keyv').textContent = i.value || ' '; $('keys').hidden = false; $('keyg').querySelector('button').focus(); }
-$('keyg').innerHTML = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'].map(c => `<button>${c}</button>`).join('');
-$('keyg').onclick = e => { const b = e.target.closest('button'); if (b && typing && typing.value.length < typing.maxLength) { typing.value += typing.id === 'nick' && typing.value ? b.textContent.toLowerCase() : b.textContent; $('keyv').textContent = typing.value; } };
+function typeOn(i) { typing = i; $('keyt').textContent = i.id === 'code' ? 'Crew code' : i.id === 'chatin' ? 'Your message' : 'Your name'; $('keyv').textContent = i.value || ' '; $('keys').hidden = false; $('keyg').querySelector('button').focus(); }
+$('keyg').innerHTML = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'].map(c => `<button>${c}</button>`).join('') + '<button data-c=" " class="wide">Space</button><button>?</button><button>!</button>';
+$('keyg').onclick = e => { const b = e.target.closest('button'); if (b && typing && typing.value.length < typing.maxLength) { const c = b.dataset.c || b.textContent; if (c === ' ' && typing.id === 'code') return; typing.value += typing.id !== 'code' && typing.value ? c.toLowerCase() : c; $('keyv').textContent = typing.value; } };
 $('keydel').onclick = () => { typing.value = typing.value.slice(0, -1); $('keyv').textContent = typing.value || ' '; };
-$('keyok').onclick = () => { $('keys').hidden = true; typing.dispatchEvent(new Event('input', { bubbles: true })); typing.dispatchEvent(new Event('change', { bubbles: true })); typing.focus(); };
+$('keyok').onclick = () => { $('keys').hidden = true; typing.dispatchEvent(new Event('input', { bubbles: true })); typing.dispatchEvent(new Event('change', { bubbles: true })); typing.focus(); if (typing.id === 'chatin' && typing.value.trim()) sendChat(typing.value); };
 function pollPad(t) {
   if (!navigator.getGamepads) return; let p = null; try { for (const g of navigator.getGamepads()) if (g && g.connected !== false && g.buttons.length > 9) { const used = g.buttons.some(b => b.pressed) || g.axes.slice(0, 4).some(v => Math.abs(v) > .5); if (used || (pad && pad.id === g.id && !p)) p = g; if (used) break; } } catch (e) { return; }
   const dt = Math.min(.05, (t - padT) / 1000 || 0); padT = t; if (!p) { if (pad) usePad(null); return; } usePad(p);
@@ -885,8 +887,8 @@ function pollPad(t) {
     const d = now[12] || ly < -.5 ? 'up' : now[13] || ly > .5 ? 'down' : now[14] || lx < -.5 ? 'left' : now[15] || lx > .5 ? 'right' : '';
     if (d && (d !== navDir || t > navT)) { padMove(box, d); navT = t + (d === navDir ? 130 : 380); } navDir = d;
     const ry = dead(p.axes[3]); if (ry) (box ? box.firstElementChild : window).scrollBy(0, ry * 900 * dt);
-    if (hit(0)) { const e = document.activeElement; if (!padTargets(box).includes(e)) padMove(box, 'down'); else if (/^(nick|code)$/.test(e.id)) typeOn(e); else e.click(); }
-    else if (hit(1) && box) { const b = box.querySelector('#keyok,#leave,#jobx,#crewx,#optx'); if (b) b.click(); else if (playing() && paused) resume(); }
+    if (hit(0)) { const e = document.activeElement; if (!padTargets(box).includes(e)) padMove(box, 'down'); else if (/^(nick|code|chatin)$/.test(e.id)) typeOn(e); else e.click(); }
+    else if (hit(1) && box) { const b = box.querySelector('#keyok,#leave,#jobx,#crewx,#optx,#chatx'); if (b) b.click(); else if (playing() && paused) resume(); }
     else if (hit(9) && playing() && box && box.id !== 'keys') breather();
   } else {
     for (const i of padStale) if (!now[i]) padStale.delete(i);
@@ -897,7 +899,7 @@ function pollPad(t) {
     if (skid.id === null) { T.x = lx; T.y = -ly; T.run = false; }
     if (looking()) { const e = v => v * (.35 + .65 * Math.abs(v)); ME.yaw -= e(dead(p.axes[2])) * 3.1 * sens() * dt; ME.pitch = clamp(ME.pitch - e(dead(p.axes[3])) * 2 * sens() * dt, -1.4, 1.4); }
     const n = S.slots || 6; if (hit(15)) padSlot = (padSlot + 1) % n; if (hit(14)) padSlot = (padSlot + n - 1) % n; if (padSlot >= n) padSlot = 0; if (hit(12)) act('Digit' + (padSlot + 1)); if (hit(13)) toss(padSlot);
-    if (hit(9) || hit(8)) breather();
+    if (hit(8) && net) openChat(); else if (hit(9) || hit(8)) breather();
   }
   padWas = now; [...$('bag').children].forEach((b, i) => b.classList.toggle('pick', i === padSlot));
 }
@@ -1184,7 +1186,7 @@ async function enter(code, role) {
   if (joining || !lobby) return null; joining = true; audio(); $('crewnote').textContent = 'Connecting…'; const name = nick();
   try {
     const room = await lobby.join(code, role), mine = (room.peers().find(p => p.sameTab) || lobby.peers().find(p => p.sameTab) || {}).peer;
-    net = { role, room, code, name, me: mine, q: [], ev: [], evT: [], ak: {}, bank0: bank, t: 0, seen: 0, stale: 0, gone: 0, run: (Date.now() % 1e8), lastRun: 0, dead: '' };
+    net = { role, room, code, name, me: mine, talk: {}, mine: [], q: [], ev: [], evT: [], ak: {}, bank0: bank, t: 0, seen: 0, stale: 0, gone: 0, run: (Date.now() % 1e8), lastRun: 0, dead: '' };
     room.onPeers(() => {}, () => { if (net && net.room === room) lost(); });
     return net;
   } catch (e) { $('crewnote').textContent = direct() && e.message ? e.message : 'Could not connect. Try again in a moment.'; return null; } finally { joining = false; }
@@ -1210,7 +1212,26 @@ async function joinCrew(code) {
   }
   if (net === n) { const why = n.room.why; leaveCrew(); $('crewnote').textContent = why || 'That crew is not answering. They may have left.'; }
 }
+/* ---------- crew chat: guests send to the host, the host passes it on ---------- */
+const words = s => String(s || '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+const QUICK = ['Wait for me!', 'I need help!', 'Found fuel!', "Let's fly!", 'Enemies here!', 'Thanks!'];
+let chatOff = false; try { chatOff = localStorage.getItem('rustbird-chat') === 'off'; } catch (e) {}
+function chatLine(n, t, c) {
+  if (!t || (chatOff && n)) return; const p = document.createElement('p'); if (n) { const b = document.createElement('b'); b.textContent = n + ': '; b.className = 'c' + (c || 0); p.append(b); } p.append(t); $('chatlog').append(p);
+  while ($('chatlog').children.length > 6) $('chatlog').firstChild.remove(); setTimeout(() => p.classList.add('old'), 12000); if (n && n !== 'You') beep(660, 880, .07, .1);
+}
+function drawChat() { $('chatlog').hidden = chatOff; $('chathide').textContent = chatOff ? 'Show chat' : 'Hide chat'; $('chathide').setAttribute('aria-pressed', chatOff); }
+function openChat() { if (!net || !playing() || paused || chatting) return; idle(); chatting = true; unlock(); drawChat(); $('chat').hidden = false; $('chatlog').classList.add('all'); $('chatin').value = ''; if (!pad) $('chatin').focus(); else $('quick').firstChild.focus(); }
+function shutChat() { if (!chatting) return; chatting = false; $('chat').hidden = true; $('chatlog').classList.remove('all'); if (document.activeElement) document.activeElement.blur(); if (touch) scrollTo(0, 0); lock(); }
+function sendChat(s) {
+  const t = words(s), now = performance.now(); if (!net || !t) return shutChat(); net.mine = net.mine.filter(v => now - v < 8000); if (net.mine.length >= 5) { $('chatin').value = ''; chatLine('', 'Slow down a little'); return; } net.mine.push(now);
+  if (chatOff) { chatOff = false; saveChat(); } chatLine('You', t, 3); if (guest()) ask('chat', t); else cast('chat', net.me, net.name, t); shutChat();
+}
+const saveChat = () => { try { localStorage.setItem('rustbird-chat', chatOff ? 'off' : 'on'); } catch (e) {} drawChat(); };
+$('quick').innerHTML = QUICK.map(t => `<button type="button">${t}</button>`).join(''); $('quick').onclick = e => { const b = e.target.closest('button'); if (b) sendChat(b.textContent); };
+$('chatform').onsubmit = e => { e.preventDefault(); sendChat($('chatin').value); }; $('chatx').onclick = shutChat; $('chathide').onclick = () => { chatOff = !chatOff; if (chatOff) $('chatlog').innerHTML = ''; saveChat(); }; $('chatb').onclick = () => { $('chatb').blur(); chatting ? shutChat() : openChat(); };
 function leaveCrew() {
+  shutChat(); $('chatlog').innerHTML = ''; $('chatb').hidden = true;
   const n = net; if (guest()) bankNow(); net = null; for (const k in avatars) dropAvatar(k); $('mates').textContent = ''; if (!n) return;
   if (lobby && n.role === 'host') lobby.presence({ crew: null }).catch(() => {}); n.room.leave().catch(() => {});
 }
@@ -1241,6 +1262,8 @@ function flush() {
   net.room.presence(out).catch(() => {});
 }
 function netTick(dt) {
+  if ($('chatb').hidden) $('chatb').hidden = false; if (chatting && (paused || !playing())) shutChat();
+  if (!net.hinted && playing() && others().length) { net.hinted = 1; chatLine('', pad ? `Press ${pad.v} to chat` : touch ? 'Tap the speech bubble to chat' : 'Press T to chat'); }
   const ps = others();
   if (hosting()) { for (const p of ps) serve(p); const n = ps.length + 1; if (n !== net.n) { net.n = n; if (lobby) lobby.presence({ crew: { code: net.code, name: net.name, n } }).catch(() => {}); }
     if (mode === 'down' && ps.every(p => p.presence.me.m === 'down' || p.presence.me.m === 'join')) die('Everyone went down.'); }
@@ -1264,6 +1287,7 @@ function serve(p) {
     if (k === 'fix' && ['fuel', 'parts', 'patch'].includes(x)) { mend(x, p.presence.me.j); alertMsg(`${clean(p.presence.n)} used ${ITEMS[x].n.toLowerCase()}`); }
     if (k === 'crank' && mode === 'fly') crank(p.presence.me.j === 'mech' ? 2 : 1);
     if (k === 'aid' && p.presence.me.j === 'med') { const v = clamp(num(y), 0, 80); if (x === net.me) aided(v); else cast('aid', x, v); }
+    if (k === 'chat') { const t = words(x), now = performance.now(), l = (net.talk[p.peer] = (net.talk[p.peer] || []).filter(v => now - v < 8000)); if (t && l.length < 6) { l.push(now); cast('chat', p.peer, clean(p.presence.n), t); chatLine(clean(p.presence.n), t, 1 + Math.max(0, others().indexOf(p))); } }
     if (k === 'pay') S.money += clamp(Math.round(num(x)), 0, 1200);
     if (k === 'buy' && WARES[x]) { const id = WARES[x][0], c = price(WARES[x][1], siteAt(num(p.presence.me.z))); if (S.money >= c && !S.up[id]) { S.money -= c; if (WNAME[id] && !GUNS[id] && id !== 'sack') S.up[id] = 1; cast('buy', p.peer, x); } }
   }
@@ -1321,6 +1345,7 @@ function mirrorMove(dt) {
 function hear([, k, a, b, c, d, e, f]) {
   if (k === 'hit' && a === net.me) hitMe(clamp(num(b), 0, 40), 'Raiders got you.');
   if (k === 'got' && a === net.me && ITEMS[b]) { if (ITEMS[b].pay) { beep(900, 1300, .12); alertMsg(`+$${num(c)} for the crew`, false, 1); } else { give(b, num(c, 1)); gotTip(b); } }
+  if (k === 'chat' && a !== net.me) chatLine(clean(b), words(c), a === net.host ? 0 : 1);
   if (k === 'aid' && a === net.me) aided(clamp(num(b), 0, 80));
   if (k === 'buy' && a === net.me && WARES[b]) { ware(WARES[b][0]); drawShop(); }
   if (k === 'msg') alertMsg(String(a).slice(0, 80), !!b, 3);
@@ -1442,5 +1467,5 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) bankN
 $('play').onclick = () => pickJob(() => begin()); $('mute').onclick = () => { mute(); $('mute').blur(); }; $('pauseb').onclick = () => { if (!paused) pause(); };
 $('play').disabled = false; $('play').textContent = 'Play'; menu(); requestAnimationFrame(loop);
 drawJobs();
-window.rustbird = { get map() { return map; }, set nextMap(n) { nextMap = n; }, trees, ground, wreckCount: () => scene.children.length, cam, opt, get gain() { return master && master.gain.value; }, get calls() { return gl.info.render.calls; }, gl, get pad() { return pad; }, get touch() { return touch; }, get thrift() { return thrift; }, pace, get paused() { return paused; }, get bank() { return bank; }, get S() { return S; }, P, ME, K, T, FIELDS, SITES, tick, act, get mode() { return mode; }, get net() { return net; }, get avatars() { return avatars; }, startCrew, joinCrew, get lobby() { return lobby; }, get jets() { return jets; }, get near() { return near; }, draw: () => gl.render(scene, cam) };
+window.rustbird = { get map() { return map; }, set nextMap(n) { nextMap = n; }, trees, ground, wreckCount: () => scene.children.length, cam, opt, get gain() { return master && master.gain.value; }, get calls() { return gl.info.render.calls; }, gl, get pad() { return pad; }, get touch() { return touch; }, get chatting() { return chatting; }, get thrift() { return thrift; }, pace, get paused() { return paused; }, get bank() { return bank; }, get S() { return S; }, P, ME, K, T, FIELDS, SITES, tick, act, get mode() { return mode; }, get net() { return net; }, get avatars() { return avatars; }, startCrew, joinCrew, get lobby() { return lobby; }, get jets() { return jets; }, get near() { return near; }, draw: () => gl.render(scene, cam) };
 })();

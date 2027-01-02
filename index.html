@@ -172,6 +172,12 @@ body.playing #hero{height:100vh;height:100dvh}
 .pad #touch{display:none!important}.pad :focus{outline:4px solid var(--paint);outline-offset:3px}.pad .dlg :focus{outline-color:#a5402a}.pad #bag .pick{outline:3px solid #fff;outline-offset:2px}
 @media(min-width:1500px){.tv :is(#track,#cash,#goal,#mates,#topr,#alert,#prompt,#talk,#bag,#body,#gun,#panel),.tv .dlg>div{zoom:1.45}}
 .pad #prompt{pointer-events:none}#keys{z-index:60}#keyv{min-height:1.5em;font-size:26px;font-weight:700;letter-spacing:.08em;margin:8px 0 12px}#keyg{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:6px;margin-bottom:14px}#keyg button{padding:10px 0;box-shadow:none;background:#f1dcb4}
+#chatlog{position:absolute;top:128px;right:12px;width:min(300px,38vw);display:grid;gap:4px;justify-items:end;pointer-events:none;font-size:16px;line-height:1.3}#chatlog[hidden]{display:none}#chatlog p{margin:0;background:#1d1512c0;color:var(--paper);padding:5px 10px;border-radius:8px;overflow-wrap:anywhere;max-width:100%;text-shadow:none}#chatlog .old{display:none}#chatlog.all .old{display:block}
+#chatlog .c0{color:#9fd0ea}#chatlog .c1{color:#ffab9c}#chatlog .c2{color:#b9e08f}#chatlog .c3{color:var(--paint)}
+#chat{position:absolute;top:84px;left:50%;transform:translateX(-50%);width:min(440px,calc(100% - 24px));background:var(--paper);color:var(--ink);text-shadow:none;border-radius:10px;padding:12px;display:grid;gap:10px;z-index:8;pointer-events:auto}#chat[hidden]{display:none}#chatform{display:flex;gap:8px}#chatin{flex:1;min-width:0;font-size:17px;margin:0}#quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}#quick button{background:#f1dcb4;box-shadow:none;font-size:15px;padding:8px 4px;min-height:44px}#chat .row{margin:0;gap:8px}#chat .row button{font-size:15px;min-height:44px;padding:8px 14px}
+#chat .row button{background:#e3cb9c}@media(min-width:621px) and (min-height:481px){#hud.inplane #mates{left:84px}.touch #hud.inplane #mates{left:136px;top:135px}}@media(min-width:621px) and (max-width:900px) and (min-height:600px){.touch #track{width:calc(100% - 370px)}}
+@media(max-width:1000px) and (min-height:481px){#chatlog.all{top:340px}}
+#keyg .wide{grid-column:span 3}@media(min-width:1500px){.tv :is(#chatlog,#chat){zoom:1.45}}
 </style>
 </head>
 <body>
@@ -194,7 +200,9 @@ body.playing #hero{height:100vh;height:100dvh}
       <svg id="me" viewBox="0 0 28 28"><path d="M2 12h8L8 3h4l6 9h6q3 2 0 4h-6l-6 9H8l2-9H4L2 20H0z" fill="#f5c543" stroke="#1d1512" stroke-width="1.5"/></svg>
       <div id="where"></div></div>
     <div id="cash">$0</div><div id="goal"></div><div id="mates"></div>
-    <div id="topr"><button id="mute" aria-label="Sound on or off" title="Sound (M)"><svg viewBox="0 0 24 24" width="22" fill="currentColor"><path d="M3 9v6h4l6 5V4L7 9z"/><path id="wave" d="M16 7q5 5 0 10M19 4q8 8 0 16" fill="none" stroke="currentColor" stroke-width="2"/></svg></button><button id="pauseb" aria-label="Pause" title="Pause (P)"><svg viewBox="0 0 24 24" width="22" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button></div>
+    <div id="topr"><button id="chatb" aria-label="Chat with your crew" title="Chat (T)" hidden><svg viewBox="0 0 24 24" width="22" fill="currentColor"><path d="M4 3h16q2 0 2 2v10q0 2-2 2h-8l-6 5v-5H4q-2 0-2-2V5q0-2 2-2z"/></svg></button><button id="mute" aria-label="Sound on or off" title="Sound (M)"><svg viewBox="0 0 24 24" width="22" fill="currentColor"><path d="M3 9v6h4l6 5V4L7 9z"/><path id="wave" d="M16 7q5 5 0 10M19 4q8 8 0 16" fill="none" stroke="currentColor" stroke-width="2"/></svg></button><button id="pauseb" aria-label="Pause" title="Pause (P)"><svg viewBox="0 0 24 24" width="22" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button></div>
+    <div id="chatlog" role="log" aria-label="Crew chat"></div>
+    <div id="chat" hidden><form id="chatform"><input id="chatin" maxlength="120" autocomplete="off" enterkeyhint="send" placeholder="Message your crew" aria-label="Message your crew"><button>Send</button></form><div id="quick"></div><div class="row"><button type="button" id="chatx" class="alt">Close</button><button type="button" id="chathide" class="alt">Hide chat</button></div></div>
     <div id="alert" role="status"></div><div id="prompt"></div>
     <div id="talk" hidden><svg viewBox="0 0 44 44"><defs><radialGradient id="gs" cx=".4" cy=".35" r=".8"><stop offset="0" stop-color="#f0c3a0"/><stop offset="1" stop-color="#b9805c"/></radialGradient><linearGradient id="gb" x2="0" y2="1"><stop offset="0" stop-color="#8fb4c6"/><stop offset="1" stop-color="#d9b48c"/></linearGradient></defs><rect width="44" height="44" rx="5" fill="url(#gb)"/><path d="M5 44c1-8 8-10 17-10s16 2 17 10z" fill="#7d3f30"/><path d="M17 31h10v6q-5 3-10 0z" fill="#a8704f"/><ellipse cx="11" cy="22" rx="2.2" ry="3.4" fill="#c08a66"/><ellipse cx="33" cy="22" rx="2.2" ry="3.4" fill="#c08a66"/><path d="M11.500 18q0-9 10.500-9t10.500 9q0 9-3.500 13-3 3.500-7 3.500t-7-3.500q-3.500-4-3.500-13z" fill="url(#gs)"/><path d="M8 15q0-10 14-10t14 9q-1 3-5 2-9-3-18 0-4 2-5-1z" fill="#3f5139"/><path d="M11 16q11-5 22 0-11-1.500-22 0z" fill="#2a3826"/><path d="M14.500 19.500q2.500-1.800 5 0M24.500 19.500q2.500-1.800 5 0" stroke="#e9e6df" stroke-width="1.500" fill="none" stroke-linecap="round"/><circle cx="17.300" cy="22" r="1.100" fill="#2b211c"/><circle cx="26.700" cy="22" r="1.100" fill="#2b211c"/><path d="M22 21.500q2.600 4 1.200 5.200h-2.400q-1.400-1.200 1.200-5.200z" fill="#c98f6c"/><path d="M22 27.200q-6-1.500-8 3 4 1 8-1 4 2 8 1-2-4.500-8-3z" fill="#f3f0ea"/></svg><span id="line"></span></div>
     <div id="bag"></div>
@@ -251,6 +259,7 @@ body.playing #hero{height:100vh;height:100dvh}
   <div class="quirks">
     <div><h3>One plane, four players</h3><p>The host flies. Friends ride on the wings and shoot down fighters with their own guns.</p></div>
     <div><h3>Split up on the ground</h3><p>Everyone loots, fights and carries their own bag. Money goes into one shared purse.</p></div>
+    <div><h3>Talk to each other</h3><p>Press T to chat with your crew, or tap the speech bubble. There are quick messages for when you're busy flying. Only people in your crew can see it, and you can hide it.</p></div>
     <div><h3>Nobody is out for long</h3><p>If you go down, you're back up in 10 seconds. If the whole crew goes down, you all start over from Grandpa's farm.</p></div>
     <div><h3>How to join</h3><p id="howjoin">Friends open this same page, press "Play with friends" and pick your crew. They need to be signed in to Claude and invited to the page.</p></div>
   </div>
@@ -271,16 +280,17 @@ body.playing #hero{height:100vh;height:100dvh}
       <dt><kbd>E</kbd></dt><dd>Pick up, trade, talk, board the plane</dd>
       <dt><kbd>1</kbd>–<kbd>8</kbd></dt><dd>Use an item in your bag</dd>
       <dt><kbd>Q</kbd><kbd>G</kbd></dt><dd>Swap weapon, drop last item (or hold a bag item)</dd>
-      <dt><kbd>P</kbd><kbd>M</kbd></dt><dd>Pause, sound</dd></dl></div>
+      <dt><kbd>P</kbd><kbd>M</kbd></dt><dd>Pause, sound</dd>
+      <dt><kbd>T</kbd></dt><dd>Chat with your crew</dd></dl></div>
   </div>
-  <p style="margin-top:28px"><b>With a controller:</b> plug one in or use your console's, and press any button. Left stick moves and steers, right stick looks. On foot, RT shoots, LT runs, A jumps, X picks up, trades and boards, and Y swaps weapons. In the plane, RT and LT are the throttle, RB or A fires, Y restarts the engine and X climbs out. The D-pad picks a bag item: up uses it, down drops it. Menu pauses. On an Xbox, if the stick moves a mouse pointer, hold the Menu button to switch to the controller.</p>
+  <p style="margin-top:28px"><b>With a controller:</b> plug one in or use your console's, and press any button. Left stick moves and steers, right stick looks. On foot, RT shoots, LT runs, A jumps, X picks up, trades and boards, and Y swaps weapons. In the plane, RT and LT are the throttle, RB or A fires, Y restarts the engine and X climbs out. The D-pad picks a bag item: up uses it, down drops it. Menu pauses, and View opens the crew chat. On an Xbox, if the stick moves a mouse pointer, hold the Menu button to switch to the controller.</p>
   <p style="margin-top:12px">In a car, play only while parked.</p>
   <p style="margin-top:12px">On a phone or tablet, put your left thumb anywhere on the left to move, and push it far to run. Drag on the right to look around. Keep a finger on Fire and drag to aim. Tap the yellow button to pick up, trade or climb in. Tap an item to use it, or hold it to drop it. Turning the phone sideways gives you a wider view.</p>
 </div></section>
 <footer>Rustbird '63 is a fan-made game inspired by Dead Rails. It is not connected to Roblox. The country and the war are made up.</footer>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="p2p.js?v=13"></script>
-<script src="flat.js?v=13"></script>
-<script src="game.js?v=13"></script>
+<script src="p2p.js?v=14"></script>
+<script src="flat.js?v=14"></script>
+<script src="game.js?v=14"></script>
 </body>
 </html>
