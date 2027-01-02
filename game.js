@@ -6,9 +6,9 @@ const UA = navigator.userAgent, tesla = /Tesla|QtCarBrowser/i.test(UA), nintendo
 let touch = ipad || tesla || nintendo || matchMedia('(pointer:coarse)').matches, pad = null; document.body.classList.toggle('touch', touch); // pad = the controller in use, if any
 const tele = /Tizen|SMART-?TV|SmartTV|Web0S|WebOS|HbbTV|BRAVIA|VIDAA|CrKey|Roku|GoogleTV|Android TV|\bAFT[A-Z]/i.test(UA); // televisions
 document.body.classList.toggle('tv', xbox || tele); const weak = tesla || nintendo || xbox || tele;
-/* light graphics: for televisions, for devices that were too slow last time, or picked in the settings */
-let gfx = 'auto', wasSlow = false; try { const v = localStorage.getItem('rustbird-gfx'); if (v === 'fast' || v === 'best') gfx = v; wasSlow = localStorage.getItem('rustbird-slow') === '1'; } catch (e) {}
-const low = gfx === 'fast' || gfx === 'auto' && (tele || wasSlow), litMat = o => { if (!low) return new THREE.MeshStandardMaterial(o); const { roughness, metalness, ...rest } = o; return new THREE.MeshLambertMaterial(rest); }; let thrift = 0; // thrift goes up when the device is too slow
+/* graphics: four levels. Until the player picks one, the game picks: Low on televisions, Medium in a car, High elsewhere, and lower if this device was too slow last time */
+const TIERS = ['low', 'med', 'high', 'ultra']; let gfx = 'auto', wasSlow = 0; try { const v = localStorage.getItem('rustbird-gfx'); gfx = { fast: 'low', best: 'high' }[v] || (TIERS.includes(v) ? v : 'auto'); wasSlow = +localStorage.getItem('rustbird-slow') || 0; } catch (e) {}
+const autoQ = Math.max(0, (tele ? 0 : tesla ? 1 : 2) - wasSlow), Q = gfx === 'auto' ? autoQ : TIERS.indexOf(gfx), low = Q === 0, lite = Q < 2, ultra = Q === 3, litMat = o => { if (!lite) return new THREE.MeshStandardMaterial(o); const { roughness, metalness, ...rest } = o; return new THREE.MeshLambertMaterial(rest); }; let thrift = 0; // thrift goes up when the device is too slow
 if (!window.PointerEvent) { // older browsers only report touches and the mouse
   const made = (type, src, o) => { const e = new Event(type, { bubbles: true, cancelable: true }); Object.assign(e, { pointerType: o.touch ? 'touch' : 'mouse', pointerId: o.id, clientX: o.x, clientY: o.y, movementX: o.mx || 0, movementY: o.my || 0 }); if (!src.target.dispatchEvent(e)) src.cancelable && src.preventDefault(); };
   for (const [a, b] of [['touchstart', 'pointerdown'], ['touchmove', 'pointermove'], ['touchend', 'pointerup'], ['touchcancel', 'pointercancel']]) addEventListener(a, e => { for (const t of e.changedTouches) made(b, e, { touch: 1, id: t.identifier + 2, x: t.clientX, y: t.clientY }); }, { passive: false });
@@ -188,11 +188,12 @@ for (const k in OPTS) { const [d, lo, hi] = OPTS[k]; opt[k] = Number.isFinite(op
 const loud = () => opt.vol / 140, sens = () => opt.sens / 100, zoom = () => opt.fov / 74;
 function drawOpts() { for (const k in OPTS) { const t = OPTS[k][3](opt[k]); $('o-' + k).value = opt[k]; $('o-' + k).setAttribute('aria-valuetext', t); $('v-' + k).textContent = t; } }
 function setOpt(k, v) { opt[k] = +v; try { localStorage.setItem('rustbird-settings', JSON.stringify(opt)); } catch (e) {} drawOpts(); if (k === 'vol') { if (muted) mute(); else if (master) master.gain.value = loud(); } }
-const GFX = { auto: ['Auto', 'Picks what suits your device.'], fast: ['Fast', 'Simpler picture, runs smoother. Best for TVs and slow devices.'], best: ['Best', 'All the details. Needs a fast device.'] }, gfx0 = gfx;
-function drawGfx() { $('gfx').innerHTML = Object.entries(GFX).map(([k, v]) => `<button data-g="${k}" aria-pressed="${k === gfx}">${v[0]}</button>`).join(''); $('gfxd').textContent = GFX[gfx][1] + (gfx !== gfx0 ? ' The page reloads when you press Done.' : ''); }
+const GFX = { low: ['Low', 'Runs the smoothest. Best for TVs and slow devices.'], med: ['Medium', 'Shadows, grass and a sharper picture, still light to run.'], high: ['High', 'Detailed surfaces and real lighting. Good for most computers and iPads.'], ultra: ['Ultra', 'The sharpest picture, the finest surfaces and the longest view. Needs a fast computer.'] }, gfx0 = gfx;
+const gfxNow = () => gfx === 'auto' ? TIERS[Math.max(0, tele ? 0 : tesla ? 1 : 2)] : gfx;
+function drawGfx() { const on = gfx === gfx0 ? TIERS[Q] : gfxNow(); $('gfx').innerHTML = Object.entries(GFX).map(([k, v]) => `<button data-g="${k}" aria-pressed="${k === on}">${v[0]}</button>`).join(''); $('gfxd').textContent = GFX[on][1] + (on !== TIERS[Q] ? ' The page reloads when you press Done.' : gfx === 'auto' ? ' Picked for your device.' : ''); }
 function setGfx(k) { gfx = k; try { localStorage.setItem('rustbird-gfx', k); localStorage.removeItem('rustbird-slow'); } catch (e) {} drawGfx(); }
-$('gfx').onclick = e => { const b = e.target.closest('button'); if (b) { setGfx(b.dataset.g); $('gfx').querySelector(`[data-g=${gfx}]`).focus(); } };
-const shutOpts = () => { if (gfx !== gfx0) return location.reload(); $('opts').hidden = true; $('setb').focus(); };
+$('gfx').onclick = e => { const b = e.target.closest('button'); if (b) { setGfx(b.dataset.g); $('gfx').querySelector(`[data-g=${b.dataset.g}]`).focus(); } };
+const shutOpts = () => { if ((gfx === gfx0 ? TIERS[Q] : gfxNow()) !== TIERS[Q]) return location.reload(); $('opts').hidden = true; $('setb').focus(); };
 for (const k in OPTS) $('o-' + k).oninput = e => setOpt(k, e.target.value);
 $('o-vol').onchange = () => { audio(); beep(700, 500, .12, .2); };
 $('badgeb').onclick = () => { drawBadges(); $('badges').hidden = false; $('badges').firstElementChild.scrollTop = 0; $('badgex').focus(); };
@@ -230,18 +231,19 @@ let gl;
   }
 }
 const plainer = !!gl.flat;
-gl.setPixelRatio(low && !plainer ? Math.min(devicePixelRatio, 960 / innerWidth) : Math.min(devicePixelRatio, tesla || nintendo ? 1 : touch ? 1.5 : 1.75));
+gl.setPixelRatio(lite && !plainer ? Math.min(devicePixelRatio, (low ? 960 : 1440) / innerWidth) : ultra && !plainer ? Math.min(2, Math.max(1.5, devicePixelRatio)) : Math.min(devicePixelRatio, tesla || nintendo ? 1 : touch ? 1.5 : 1.75));
 gl.shadowMap.enabled = !low; gl.shadowMap.type = THREE.PCFSoftShadowMap;
 $('stage').append(gl.domElement);
 const cam = new THREE.PerspectiveCamera(65, 1, .1, 4200); scene.add(cam);
 const fit = () => { const w = $('stage').clientWidth || 1, h = $('stage').clientHeight || 1; gl.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); };
 const ro = window.ResizeObserver ? new ResizeObserver(fit) : null; if (ro) ro.observe($('stage')); addEventListener('resize', fit);
-const haze = low && !plainer ? 1150 : 1700; scene.fog = new THREE.Fog(0xffffff, low && !plainer ? 180 : 250, haze);
+if (plainer) $('gfx').parentNode.hidden = true;
+const haze = plainer ? 1700 : [1150, 1400, 1700, 2300][Q]; scene.fog = new THREE.Fog(0xffffff, haze * .15, haze);
 const hemi = new THREE.HemisphereLight(0xffffff, 0x8a7560, .7), sun = new THREE.DirectionalLight(0xffffff, 1);
-sun.castShadow = !low; sun.shadow.mapSize.setScalar(touch || weak ? 1024 : 2048); sun.shadow.bias = -.0006;
+sun.castShadow = !low; sun.shadow.mapSize.setScalar(ultra ? Math.min(4096, gl.capabilities.maxTextureSize) : touch || weak || lite ? 1024 : 2048); sun.shadow.bias = -.0006;
 Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 500 });
 scene.add(hemi, sun, sun.target);
-const lamp = new THREE.SpotLight(0xffe6b0, 0, 130, .5, .6, 1); if (!low) scene.add(lamp, lamp.target);
+const lamp = new THREE.SpotLight(0xffe6b0, 0, 130, .5, .6, 1); if (!lite) scene.add(lamp, lamp.target);
 
 const sky = new THREE.Mesh(new THREE.SphereGeometry(3600, 24, 16), new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { a: { value: new THREE.Color() }, b: { value: new THREE.Color() }, d: { value: V(0, 1, 0) }, g: { value: new THREE.Color() } },
@@ -269,7 +271,7 @@ const KINDS = {
   metal: { s: 2, b: .008, r: .42, m: .35, f: (u, v) => { const e = Math.min(line(u, .012), line(v, .012)), n = fb(u, v, 4, 1), ru = u * 16 % 1 - .5, rv = v * 16 % 1 - .5, near = Math.min(u % 1, 1 - u, v % 1, 1 - v) < .06, rivet = near && Math.hypot(ru, rv) < .22 ? 1 : 0, sc = tn(u, v, 4, 160, 5) > .86 ? .1 : 0; return [(.82 + n * .3 + sc) * (.5 + .5 * e), e + rivet * .8, smooth(.62, .8, n)]; } },
   tin: { s: 2.4, b: .07, r: .5, m: .3, f: (u, v) => { const w = Math.sin(u * Math.PI * 16) * .5 + .5, n = fb(u, v, 4, 2), e = line(v * 2, .01); return [(.72 + w * .2 + n * .25) * (.6 + .4 * e), w, smooth(.55, .75, n)]; } },
   fabric: { s: 2.4, b: .02, r: .7, f: (u, v) => { const rib = 1 - line(u * 5, .16), n = fb(u, v, 4, 3), w = Math.sin(u * 900) * Math.sin(v * 900); return [.84 + n * .3 - rib * .07 + w * .03, rib * .7 + n * .2, smooth(.6, .85, n) * .5]; } },
-  brick: { s: 2, b: .03, r: .95, f: (u, v) => { const r = Math.floor(v * 12), x = u * 5 + (r % 2) * .5, e = Math.min(line(v * 12, .13), line(x, .06)), t = tn((Math.floor(x) % 5) / 5 + .01, r / 12 + .01, 5, 12, 4), n = fb(u, v, 12, 1); return [lerp(.95, .55 + t * .5 + n * .25, e), e * .8 + n * .3]; } },
+  brick: { s: 2, b: .03, r: .95, f: (u, v) => { const r = Math.floor(v * 12), x = u * 5 + (r % 2) * .5, e = Math.min(line(v * 12, .13), line(x, .06)), t = tn((Math.floor(x) % 5) / 5 + .01, r / 12 + .01, 5, 12, 4), n = fb(u, v, 12, 1); return [lerp(.92, .68 + t * .2 + n * .3, e), e * .8 + n * .3]; } },
   plaster: { s: 4.5, b: .02, r: .95, f: (u, v) => { const n = fb(u, v, 4, 2), d = tn(u, v, 24, 3, 6), c = Math.abs(fb(u, v, 5, 9) - .5) < .006 ? 1 : 0; return [.76 + n * .34 + d * .1 - c * .2, n - c * .6]; } },
   concrete: { s: 6, b: .02, r: .9, f: (u, v) => { const n = fb(u, v, 5, 1), g = tn(u, v, 200, 200, 2), c = Math.abs(fb(u, v, 2, 8) - .62) < .004 ? 1 : 0; return [.7 + n * .4 + g * .16 - c * .13, g * .4 + n * .3 - c * .3]; } },
   dirt: { s: 5, b: .06, r: 1, f: (u, v) => { const n = fb(u, v, 5, 4), g = fb(u, v, 32, 2); return [.55 + n * .5 + g * .4, n * .6 + g * .6]; } },
@@ -281,15 +283,16 @@ const KINDS = {
   rock: { s: 14, b: .7, r: .95, f: (u, v) => { const n = fb(u, v, 4, 7), r = 1 - Math.abs(fb(u, v, 5, 3) * 2 - 1), l = tn(u, v, 3, 30, 2); return [.4 + n * .5 + l * .25 + smooth(.8, 1, r) * -.25 + .15, n + l * .3 - smooth(.85, 1, r) * .4]; } }
 };
 const surface = k => {
-  const K = KINDS[k]; if (K.t) return K.t; const N = 256, a = new Uint8Array(N * N * 4);
+  const K = KINDS[k]; if (K.t) return K.t; const N = lite || plainer ? 256 : 512, a = new Uint8Array(N * N * 4);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const [l, h, w = 0] = K.f(i / N, j / N), o = (j * N + i) * 4; a[o] = clamp(lerp(l, .72, w * .6) * 127, 0, 255); a[o + 1] = clamp(lerp(l, .42, w * .6) * 127, 0, 255); a[o + 2] = clamp(lerp(l, .27, w * .6) * 127, 0, 255); a[o + 3] = clamp(h * 200, 0, 255); }
-  const t = K.t = new THREE.DataTexture(a, N, N, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = Math.min(8, gl.capabilities.getMaxAnisotropy()); t.needsUpdate = true; return t;
+  if (lite && !plainer) { const c = new Uint8Array(a), at = (i, j) => c[((j + N) % N * N + (i + N) % N) * 4 + 3]; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const o = (j * N + i) * 4, s = clamp(1 + (at(i, j) * 2 - at(i - 1, j + 1) - at(i - 2, j + 2)) * (k === 'concrete' ? .0011 : k === 'plaster' || k === 'dirt' ? .002 : .0036), .7, 1.25); for (let n = 0; n < 3; n++) a[o + n] = clamp(c[o + n] * s, 0, 255); } } // no bumps at this level, so paint their shading on
+  const t = K.t = new THREE.DataTexture(a, N, N, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = Math.min([2, 4, 8, 16][Q], gl.capabilities.getMaxAnisotropy()); t.needsUpdate = true; return t;
 };
 const PERT = 'vec3 pert(vec3 p,vec3 n,vec2 d){vec3 x=dFdx(p),y=dFdy(p),a=cross(y,n),b=cross(n,x);float t=dot(x,a);return normalize(abs(t)*n-sign(t)*(d.x*a+d.y*b));}\n';
 const TRIV = 'vLN=normal;vec3 sc=vec3(length(modelMatrix[0].xyz),length(modelMatrix[1].xyz),length(modelMatrix[2].xyz));\n#ifdef USE_INSTANCING\nsc*=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));\n#endif\nvLP=position*sc;';
 function dressUp(m, k, big) { // lay the texture on from three sides, at real size, whatever the shape
   const K = KINDS[k]; m.userData.kind = k; m.extensions = { derivatives: true };
-  if (low) {
+  if (lite) {
     m.onBeforeCompile = s => {
       s.uniforms.tx = { value: surface(k) }; s.uniforms.ts = { value: 1 / K.s };
       s.vertexShader = (big ? 'attribute vec3 lp,ln;' : '') + 'varying vec3 vLP,vLN;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (big ? 'vLP=lp;vLN=ln;' : TRIV));
@@ -301,7 +304,7 @@ function dressUp(m, k, big) { // lay the texture on from three sides, at real si
     s.uniforms.tx = { value: surface(k) }; s.uniforms.ts = { value: 1 / K.s }; s.uniforms.tb = { value: K.b };
     s.vertexShader = (big ? 'attribute vec3 lp,ln;' : '') + 'varying vec3 vLP,vLN;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (big ? 'vLP=lp;vLN=ln;' : TRIV));
     s.fragmentShader = 'uniform sampler2D tx;uniform float ts,tb;varying vec3 vLP,vLN;\n' + PERT + s.fragmentShader
-      .replace('#include <color_fragment>', '#include <color_fragment>\nvec3 tw=pow(abs(normalize(vLN)),vec3(6.));tw/=tw.x+tw.y+tw.z;vec3 q=vLP*ts;vec4 tt=texture2D(tx,q.zy)*tw.x+texture2D(tx,q.xz)*tw.y+texture2D(tx,q.xy)*tw.z;diffuseColor.rgb*=tt.rgb*2.;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\nvec3 tw=pow(abs(normalize(vLN)),vec3(6.));tw/=tw.x+tw.y+tw.z;vec3 q=vLP*ts;vec4 tt=texture2D(tx,q.zy)*tw.x+texture2D(tx,q.xz)*tw.y+texture2D(tx,q.xy)*tw.z;float gr=texture2D(tx,vec2(q.x+q.z,q.y+q.z*.37)*.137,2.).g;diffuseColor.rgb*=tt.rgb*(1.55+gr*.9);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=pert(-vViewPosition,normal,vec2(dFdx(tt.a),dFdy(tt.a))*tb);');
   };
   m.customProgramCacheKey = () => big ? 'tribig' : 'tri'; return m;
@@ -394,7 +397,7 @@ const world = new THREE.Group(); scene.add(world);
 const slices = [], trees = [], seen = new THREE.Frustum(); // seen: what the camera can see
 const terrainMat = litMat({ vertexColors: true, roughness: 1 });
 terrainMat.extensions = { derivatives: true };
-terrainMat.onBeforeCompile = low ? s => {
+terrainMat.onBeforeCompile = lite ? s => {
   s.uniforms.gt = { value: surface('dirt') }; s.vertexShader = 'varying vec3 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=position;');
   s.fragmentShader = 'uniform sampler2D gt;varying vec3 vW;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb*=(.42+texture2D(gt,vW.xz/67.).g*.62+texture2D(gt,vW.zx/5.3).g*.5);');
 } : s => {
@@ -406,7 +409,7 @@ vec3 gn=normalize(vG);float far=smoothstep(12.,95.,length(vViewPosition));
 vec4 big=texture2D(dt,vW.xz/173.),mid=texture2D(dt,vW.zx/31.),a=texture2D(gt,vW.xz/3.1),b=texture2D(dt,vW.xz/4.7);
 float bare=clamp(1.-vL+smoothstep(.5,.62,mid.g*.5+big.g*.5)*.55,0.,1.);vec4 t=mix(a,b,bare);
 diffuseColor.rgb*=mix(vec3(1.),vec3(1.12,.98,.8),bare*vL*.8);
-float st=smoothstep(.86,.7,gn.y+(mid.g-.5)*.12);vec3 w=pow(abs(gn),vec3(4.));w/=w.x+w.y+w.z;vec4 r=texture2D(rt,vW.zy/22.)*w.x+texture2D(rt,vW.xz/22.)*w.y+texture2D(rt,vW.xy/22.)*w.z;
+float st=smoothstep(.86,.7,gn.y+(mid.g-.5)*.12);vec3 w=pow(abs(gn),vec3(4.));w/=w.x+w.y+w.z;vec4 r=texture2D(rt,vW.zy/22.)*w.x+texture2D(rt,vW.xz/22.)*w.y+texture2D(rt,vW.xy/22.)*w.z;vec3 v3=vec3(vW.x*.8+vW.y*.6,vW.y*.8-vW.x*.6,vW.z*.8+vW.y*.6);vec4 r2=texture2D(rt,v3.zy/91.)*w.x+texture2D(rt,vW.zx/91.)*w.y+texture2D(rt,v3.xy/91.)*w.z;r=mix(r,r2,.35+.6*smoothstep(60.,420.,length(vViewPosition)));
 diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.47,.43,.39),diffuseColor.rgb,.4),st*.85);
 diffuseColor.rgb*=mix(mix(t.rgb*2.,vec3(1.),far*.75),r.rgb*2.,st)*(.36+big.g*.75+mid.g*.62);float hh=mix(t.a*.12*(1.-far),r.a*1.6,st);`)
     .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=pert(-vViewPosition,normal,vec2(dFdx(hh),dFdy(hh)));');
@@ -477,13 +480,13 @@ trees.sort((a, b) => b.z - a.z);
 growLand();
 const waterM = litMat({ color: 0x3d6f7c, roughness: .16, metalness: .15 }), clock = { value: 0 };
 waterM.extensions = { derivatives: true };
-if (!low) waterM.onBeforeCompile = s => { s.uniforms.rt = { value: surface('dirt') }; s.uniforms.tm = clock; s.vertexShader = 'varying vec3 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=position;'); s.fragmentShader = 'uniform sampler2D rt;uniform float tm;varying vec3 vW;\n' + PERT + s.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nfloat wh=texture2D(rt,vW.xy/19.+tm*.012).a+texture2D(rt,vW.yx/11.-tm*.017).a;normal=pert(-vViewPosition,normal,vec2(dFdx(wh),dFdy(wh))*.5);'); };
+if (!lite) waterM.onBeforeCompile = s => { s.uniforms.rt = { value: surface('dirt') }; s.uniforms.tm = clock; s.vertexShader = 'varying vec3 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=position;'); s.fragmentShader = 'uniform sampler2D rt;uniform float tm;varying vec3 vW;\n' + PERT + s.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nfloat wh=texture2D(rt,vW.xy/19.+tm*.012).a+texture2D(rt,vW.yx/11.-tm*.017).a;normal=pert(-vViewPosition,normal,vec2(dFdx(wh),dFdy(wh))*.5);'); };
 const water = new THREE.Mesh(new THREE.PlaneGeometry(2000, END + 3000), waterM);
 water.rotation.x = -Math.PI / 2; water.position.set(0, WATER, -END / 2); world.add(water);
 const cloudM = cloudT.map(map => new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, opacity: .92 }));
 for (let i = 0; i < 90; i += low ? 3 : 1) { const s = new THREE.Sprite(cloudM[i % 3]), w = R(130, 300); s.scale.set(w * (i % 2 ? 1 : -1), w * R(.38, .5), 1); s.position.set(R(-950, 950), R(215, 330), 900 - i / 90 * (END + 1800) + R(-60, 60)); scene.add(s); }
 /* grass that follows whoever is walking */
-const C0 = h => new THREE.Color(h), GN = touch || weak ? 60 : 90, GS = .72, grassG = cards([0, 1.05, 2.1].map(a => [V(0, .42, 0), V(Math.cos(a) * .6, 0, Math.sin(a) * .6), V(0, .46, 0), V(0, 1, 0)])), turf = new THREE.InstancedMesh(grassG, new THREE.MeshLambertMaterial({ map: bladeT, alphaTest: .3 }), GN * GN);
+const C0 = h => new THREE.Color(h), GN = lite || touch || weak ? 60 : ultra ? 116 : 90, GS = .72, grassG = cards([0, 1.05, 2.1].map(a => [V(0, .42, 0), V(Math.cos(a) * .6, 0, Math.sin(a) * .6), V(0, .46, 0), V(0, 1, 0)])), turf = new THREE.InstancedMesh(grassG, new THREE.MeshLambertMaterial({ map: bladeT, alphaTest: .3 }), GN * GN);
 turf.frustumCulled = false; turf.receiveShadow = true; turf.visible = false; scene.add(turf); let turfX = 1e9, turfZ = 1e9;
 function growGrass() {
   if (plainer || low || thrift > 1) return;
@@ -493,7 +496,7 @@ function growGrass() {
     const a = ci + i, d = cj + j, h1 = hash(a, d), x = (a + h1 - .5) * GS, z = (d + hash(d, a) - .5) * GS, k = Math.hypot(x - x0, z - z0) / (GN * GS / 2);
     if (k > 1 || hash(a + 9, d) > dense * (.45 + noise(x / 9, z / 9)) || Math.abs(x - f.x) < f.hw + (f.kind === 'town' ? 5 : 1.5) && Math.abs(z - f.z) < f.hl + 2 || (f.pads || []).some(p => Math.abs(x - p[0]) < p[2] && Math.abs(z - p[1]) < p[3])) continue;
     const y = ground(x, z); if (y < WATER + 2 || f.kind === 'city' && Math.abs(z - f.z) < 330 && Math.abs(x - f.x) > 60) continue; const s = (.32 + h1 * .4) * (1 - smooth(.7, 1, k));
-    turf.setMatrixAt(n, M4.compose(V(x, y - .04, z), Q4.setFromAxisAngle(UP, h1 * 6), V(s, s, s))); turf.setColorAt(n++, c.copy(base.copy(LAND[b]).lerp(ALT[b], noise(x / 210 + 7 + off, z / 210) > .52 ? .8 : .12).lerp(dry, b > 1 && b < 5 ? .7 : 0)).multiplyScalar(.95 + hash(a, d + 5) * .45));
+    turf.setMatrixAt(n, M4.compose(V(x, y - .04, z), Q4.setFromAxisAngle(UP, h1 * 6), V(s, s, s))); turf.setColorAt(n++, c.copy(base.copy(LAND[b]).lerp(ALT[b], noise(x / 210 + 7 + off, z / 210) > .52 ? .8 : .12).lerp(dry, b > 1 && b < 5 ? .7 : 0)).multiplyScalar(1.3 + hash(a, d + 5) * .4));
   }
   turf.count = n; turf.instanceMatrix.needsUpdate = true; if (turf.instanceColor) turf.instanceColor.needsUpdate = true;
 }
@@ -1099,7 +1102,7 @@ function begin(from, menuNext) {
   Object.assign(ME, { x: f.x + 13, y: 0, z: f.z + 177, yaw: .85, pitch: -.03, vy: 0, inv: 0 });
   clearAir(); tips = {}; jetT = 26; raidT = 20; ME.shots = 0; plane.visible = true; flakZones.forEach(z => { z.said = 0; }); quitDone = S.at > 0; hurt = shake = 0;
   gramps.position.set(f.x + 5.5, 0, f.z + 168); gramps.rotation.y = -2.4;
-  openGame(); setMode('foot'); drawBag(); drawGun(); fit(); if (!menuNext) lock(); alertMsg(`${dif().n}. Seed ${map + 1} of 10`, false, 4);
+  warm(); openGame(); setMode('foot'); drawBag(); drawGun(); fit(); if (!menuNext) lock(); alertMsg(`${dif().n}. Seed ${map + 1} of 10`, false, 4);
   seenK = -1; $('fade').style.opacity = 0; say(S.at ? "Back on our feet. Let's get her fueled up." : "There's the front line, kid. Grab those fuel cans. This old bird's our only way out.", 8);
 }
 function openGame() { if (pad || xbox) history.pushState({ rb: 1 }, ''); if ((touch || xbox) && !ipad && !tesla && !nintendo && !document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); document.body.classList.add('playing'); scrollTo(0, 0); $('hud').hidden = false; $('over').hidden = $('shop').hidden = $('crew').hidden = $('job').hidden = true; idle(); paused = false; }
@@ -1488,7 +1491,7 @@ function board(w) { // a new run, or joining one
   SITES.forEach(q => q.i !== LAST && build(q)); clearAir(); net.hm = ''; hurt = shake = 0; tips = { can: 0 }; seenK = -1;
   [P.x, P.y, P.z, P.yaw, P.pitch, P.roll] = w.P.map(v => num(v)); plane.visible = true;
   const side = net.me > net.host ? 5 : 8; Object.assign(ME, { x: P.x + side + 5, z: P.z + 7 + side / 2, yaw: .85, pitch: -.03, vy: 0, shots: 0 }); ME.y = ground(ME.x, ME.z);
-  openGame(); setMode('foot'); drawBag(); drawGun(); fit(); lock(); if (w.m === 'fly' && !w.P[10]) ride(); say('Hop on a wing and hold tight, kid. Shoot anything that shoots at us!', 7);
+  warm(); openGame(); setMode('foot'); drawBag(); drawGun(); fit(); lock(); if (w.m === 'fly' && !w.P[10]) ride(); say('Hop on a wing and hold tight, kid. Shoot anything that shoots at us!', 7);
 }
 function ride() { setMode('ride'); ME.yaw = 0; ME.pitch = 0; once('ride', 'Aim with the mouse and shoot those fighters. R helps with the engine!'); }
 function mirror(w) {
@@ -1564,12 +1567,12 @@ function light() {
   sky.material.uniforms.a.value.copy(ca); sky.material.uniforms.b.value.copy(cb); scene.fog.color.copy(cb); sky.position.copy(cam.position);
   const up = h > -.05, d = V(Math.cos(a) * .75, Math.max(.16, Math.abs(h)), -.6).normalize(); // low sun by day, moon by night
   sun.position.copy(cam.position).addScaledVector(d, 250); sun.target.position.copy(mode === 'foot' || mode === 'ride' || mode === 'down' ? cam.position : plane.position); sun.position.copy(sun.target.position).addScaledVector(d, 250);
-  sun.color.set(up ? 0xffb070 : 0x8fb0e8).lerp(wh, up ? day * .85 : 0); sun.intensity = up ? .68 + .1 * day : .3; hemi.intensity = lerp(.42, .52, 1 - n); hemi.color.copy(cb).lerp(wh, .5); { const f = siteAt(cam.position.z), c = cam.position, inn = c.y < 6 && (f.pads || []).some(p => Math.abs(c.x - p[0]) < p[2] - .3 && Math.abs(c.z - p[1]) < p[3] - .3); indoor = lerp(indoor, inn ? 1 : 0, .06); hemi.intensity *= 1 + indoor * 1.1; hemi.groundColor.setHex(0x8a7560).lerp(wh, indoor * .4); if (deep(c.x)) { sun.intensity = 0; hemi.intensity = plainer ? 1.05 : low ? .95 : .62; hemi.color.setHex(0xffd9ae); hemi.groundColor.setHex(0x8a6a50); scene.fog.color.setHex(0x0d0a08); } }
-  if (low && !plainer && !deep(cam.position.x)) hemi.intensity *= 1.12 + n * .5; // no lamp to help at night
+  sun.color.set(up ? 0xffb070 : 0x8fb0e8).lerp(wh, up ? day * .85 : 0); sun.intensity = up ? .68 + .1 * day : .3; hemi.intensity = lerp(.42, .52, 1 - n); hemi.color.copy(cb).lerp(wh, .5); { const f = siteAt(cam.position.z), c = cam.position, inn = c.y < 6 && (f.pads || []).some(p => Math.abs(c.x - p[0]) < p[2] - .3 && Math.abs(c.z - p[1]) < p[3] - .3); indoor = lerp(indoor, inn ? 1 : 0, .06); hemi.intensity *= 1 + indoor * 1.1; hemi.groundColor.setHex(0x8a7560).lerp(wh, indoor * .4); if (deep(c.x)) { sun.intensity = 0; hemi.intensity = plainer ? 1.05 : lite ? .95 : .62; hemi.color.setHex(0xffd9ae); hemi.groundColor.setHex(0x8a6a50); scene.fog.color.setHex(0x0d0a08); } }
+  if (lite && !plainer && !deep(cam.position.x)) hemi.intensity *= 1.12 + n * .5; // no lamp to help at night
   disc.position.copy(cam.position).addScaledVector(d, 3300); disc.lookAt(cam.position); disc.material.color.set(up ? 0xffe0a0 : 0xdfe8f5); disc.scale.setScalar(up ? .55 : .4); const sk = sky.material.uniforms; sk.d.value.copy(d); sk.g.value.set(up ? 0xffc890 : 0x223048).multiplyScalar(up ? 1 : .6); clock.value = performance.now() / 1000 % 1e4; cloudM.forEach(m => m.color.copy(cb).lerp(wh, day * .72 + .12 * (1 - n))); water.material.color.copy(ca).multiplyScalar(.45).lerp(wetC, .5); growGrass();
   litM.emissiveIntensity = n * .95; litM.visible = n > .25; lamp.intensity = deep(cam.position.x) ? 1.3 : n * 1.5 * (mode === 'menu' ? 0 : 1);
   const o = mode === 'foot' || mode === 'ride' || mode === 'down' ? cam.position : plane.position; lamp.position.copy(o); if (looking()) { const q = V(0, 0, -20).applyQuaternion(cam.quaternion); lamp.target.position.copy(o).add(q); } else lamp.target.position.copy(o).add(V(-Math.sin(P.yaw) * 30, -5, -Math.cos(P.yaw) * 30));
-  const z = cam.position.z; if (low) { cam.updateMatrixWorld(); seen.setFromProjectionMatrix(M4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); } for (const s of slices) s.g.visible = Math.abs(s.z - z) < haze + 400 && !deep(cam.position.x) && (!low || seen.intersectsBox(s.bb)); for (const f of SITES) { const v = Math.abs(f.z - z) < (low && !plainer ? haze + 250 : f.i > LAST ? 1500 : 1900); f.g.visible = v; f.foes.forEach(e => e.m.visible = v); } for (const k of flakZones) k.g.visible = Math.abs(k.z - z) < (low && !plainer ? haze + 100 : 2600);
+  const z = cam.position.z; if (low) { cam.updateMatrixWorld(); seen.setFromProjectionMatrix(M4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); } for (const s of slices) s.g.visible = Math.abs(s.z - z) < haze + 400 && !deep(cam.position.x) && (!low || seen.intersectsBox(s.bb)); for (const f of SITES) { const v = Math.abs(f.z - z) < (!plainer && Q !== 2 ? haze + 250 : f.i > LAST ? 1500 : 1900); f.g.visible = v; f.foes.forEach(e => e.m.visible = v); } for (const k of flakZones) k.g.visible = Math.abs(k.z - z) < (low && !plainer ? haze + 100 : Math.max(2600, haze + 400));
   front.position.set(0, 0, S.front); front.visible = S.front - z < 2600;
 }
 
@@ -1635,19 +1638,21 @@ function tick(dt) {
     for (const t of tracers) if (t.m.visible && (t.t -= dt) < 0) t.m.visible = false;
   }
   if (engG) { const on = (mode === 'fly' || mode === 'ride') && !frozen(), t = AC.currentTime; engG.gain.setTargetAtTime(on && P.on ? .13 + P.thr * .13 : 0, t, .06); const f = 38 + P.spin * 1.5 + (S.eng < 50 ? R(-5, 5) : 0); eng.forEach(o => o.frequency.setTargetAtTime(f * o.k, t, .05)); }
-  light(); if (mode !== 'menu') { hudT += dt; if (!low || ++hudN % 3 === 0) { hud(hudT); hudT = 0; } }
+  light(); if (mode !== 'menu') { hudT += dt; if (!low || ++hudN % 3 === 0 || hudSel !== S.sel) { hudSel = S.sel; hud(hudT); hudT = 0; } }
 }
-let hudT = 0, hudN = 0, slow = 0, fast = 0; // lower the resolution if this computer is struggling
+let toldSlow = false, warmed = false; // hand the graphics chip every surface before play starts
+function warm() { if (plainer || warmed) return; warmed = true; for (const k in KINDS) gl.initTexture(surface(k)); gl.compile(scene, cam); }
+let hudSel = -1, hudT = 0, hudN = 0, slow = 0, fast = 0; // lower the resolution if this computer is struggling
 // after that, give up shadows, then grass and a little more sharpness
 function pace(ms) {
   if (ms > 1500 || document.hidden) return; if (ms > 30) slow += ms > 90 ? 3 : 1; else fast++; if (slow + fast <= 90) return; const bad = slow > 55; slow = fast = 0; if (!bad || plainer) return;
   if (low) { const p = gl.getPixelRatio(), least = 560 / innerWidth; if (p > least + .01) { gl.setPixelRatio(Math.max(least, p * .8)); fit(); } return; }
-  const r = gl.getPixelRatio(); if (r > .8) gl.setPixelRatio(Math.max(.75, r * .8)); else if (thrift < 1) { thrift = 1; sun.castShadow = false; } else if (thrift < 2) { thrift = 2; turf.visible = false; gl.setPixelRatio(.6); } else { if (!wasSlow && gfx === 'auto') { wasSlow = true; try { localStorage.setItem('rustbird-slow', '1'); } catch (e) {} } return; } fit();
+  const r = gl.getPixelRatio(); if (r > .8) gl.setPixelRatio(Math.max(.75, r * .8)); else if (thrift < 1) { thrift = 1; sun.castShadow = false; } else if (thrift < 2) { thrift = 2; turf.visible = false; gl.setPixelRatio(.6); } else { if (gfx === 'auto' && !toldSlow) { toldSlow = true; try { localStorage.setItem('rustbird-slow', Math.min(2, wasSlow + 1)); } catch (e) {} } return; } fit();
 }
 function loop(t) { pace(t - last); requestAnimationFrame(loop); pollPad(t); const all = Math.min(.2, (t - last) / 1000); last = t; if (all <= 0 || (mode === 'menu' && scrollY > innerHeight)) return; const n = mode === 'menu' ? 1 : Math.ceil(all / .05 - .01); for (let i = 0; i < n; i++) tick(Math.min(.05, all / n)); gl.render(scene, cam); }
 document.addEventListener('visibilitychange', () => { if (document.hidden) bankNow(); if (document.hidden && playing()) { idle(); if (!paused && !net) pause(); } });
 $('play').onclick = () => pickJob(() => begin()); $('mute').onclick = () => { mute(); $('mute').blur(); }; $('pauseb').onclick = () => { if (!paused) pause(); };
 $('play').disabled = false; $('play').textContent = 'Play'; menu(); requestAnimationFrame(loop);
 drawJobs();
-window.rustbird = { low, tele, get map() { return map; }, set nextMap(n) { nextMap = n; }, trees, ground, wreckCount: () => scene.children.length, cam, opt, get gain() { return master && master.gain.value; }, get calls() { return gl.info.render.calls; }, gl, get pad() { return pad; }, get touch() { return touch; }, get chatting() { return chatting; }, get thrift() { return thrift; }, pace, get paused() { return paused; }, get bank() { return bank; }, get S() { return S; }, P, ME, K, T, FIELDS, SITES, tick, act, get mode() { return mode; }, get net() { return net; }, get avatars() { return avatars; }, startCrew, joinCrew, get lobby() { return lobby; }, get jets() { return jets; }, get near() { return near; }, draw: () => gl.render(scene, cam), select, useDoor, stats, badges: won, get worn() { return worn; }, did, GUNS, ITEMS, WARES, get nades() { return nades; } };
+window.rustbird = { low, Q, KINDS, warm, scene, tele, get map() { return map; }, set nextMap(n) { nextMap = n; }, trees, ground, wreckCount: () => scene.children.length, cam, opt, get gain() { return master && master.gain.value; }, get calls() { return gl.info.render.calls; }, gl, get pad() { return pad; }, get touch() { return touch; }, get chatting() { return chatting; }, get thrift() { return thrift; }, pace, get paused() { return paused; }, get bank() { return bank; }, get S() { return S; }, P, ME, K, T, FIELDS, SITES, tick, act, get mode() { return mode; }, get net() { return net; }, get avatars() { return avatars; }, startCrew, joinCrew, get lobby() { return lobby; }, get jets() { return jets; }, get near() { return near; }, draw: () => gl.render(scene, cam), select, useDoor, stats, badges: won, get worn() { return worn; }, did, GUNS, ITEMS, WARES, get nades() { return nades; } };
 })();
